@@ -31,10 +31,11 @@ wake it.
 The code is in `controller.py`, in this order. All the numbers are in `config.py`.
 
 1. **The estimate.** Google's AI gets the assignment, as a PDF or as text. It looks at every
-   question by itself and decides how many minutes an average college student needs for it, with
-   reading, looking things up, trial and error, writing and checking. The estimate is the sum of
-   these minutes. The number of questions or pages does not count, only the work in them. The
-   instructions for the AI are `AI_ROLE` in `config.py`.
+   question by itself: how an average college student answers it, step by step, and where that
+   student gets stuck. Then it gives each part of this work its minutes: reading and looking
+   things up, working it out, trial and error, and writing and checking. `controller.py` adds up
+   all these minutes. The number of questions or pages does not count, only the work in them. The
+   instructions for the AI are `AI_ROLE` in `config.py`, and the four parts are `WORK_PARTS`.
 2. **The correction.** Every report has a ratio: the real hours divided by the estimated hours. We
    use the reports of the same task type. First the reports from other courses move the starting
    factor. Then the reports from the same course correct it, so they count the most. With only a

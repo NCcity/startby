@@ -95,6 +95,10 @@ TEXTS = {
     "Where the time goes": "לאן הולך הזמן",
     "Tap a question to see its steps.": "לחיצה על שאלה מראה את השלבים שלה.",
     "{minutes} min": "{minutes} דק׳",
+    "Reading and looking things up": "קריאה וחיפוש חומר",
+    "Working it out": "עבודה על הפתרון",
+    "Trial and error": "ניסוי וטעייה",
+    "Writing it down and checking it": "כתיבה ובדיקה",
     "Put it in your calendar": "הוסיפו ליומן שלכם",
     "Keep your plan code": "שמרו את קוד התכנון",
     "When you finish, enter this code under **Report time** and tell us how long it really took. "

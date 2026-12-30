@@ -11,6 +11,7 @@ import pytest
 
 import config
 import controller
+from pretend_ai import make_question
 
 JAN_10 = date(2027, 1, 10)
 
@@ -186,6 +187,11 @@ def test_evidence_levels(report_count, level):
 
 # ---------- The estimate ----------
 
+def test_the_time_of_a_question_is_the_time_of_all_its_parts():
+    question = make_question(look_up=5, solve=12, mistakes=8, write=3)
+    assert controller.question_minutes(question) == 28
+
+
 @pytest.mark.parametrize("minutes, hours", [
     ([60, 60, 60, 60], 4),
     ([240], 4),  # one hard question can take as long as four easy ones
@@ -194,7 +200,7 @@ def test_evidence_levels(report_count, level):
     ([6000, 3000], 100),  # and never more than the largest one
 ])
 def test_the_estimate_is_the_time_of_all_the_questions(minutes, hours):
-    questions = [{"name": "1", "work": "Solve it", "minutes": number} for number in minutes]
+    questions = [make_question(solve=number) for number in minutes]
     assert controller.total_hours(questions) == hours
 
 

@@ -3,12 +3,8 @@
 import pytest
 
 import model
+from pretend_ai import QUESTIONS
 from pretend_sheet import PretendTab, use_tabs
-
-QUESTIONS = [
-    {"name": "1", "work": "Find the price", "steps": "solve it (90 min)", "minutes": 90},
-    {"name": "2", "work": "Draw the graph", "steps": "draw it (150 min)", "minutes": 150},
-]
 
 
 @pytest.fixture

@@ -185,20 +185,24 @@ def load_notebook_factors():
 
 NO_ANSWER = "The AI can't read the assignment right now. Please try again in a minute."
 
-# What an answer must look like: a list of questions. The AI fills in the fields in this order,
-# so it thinks about the steps of a question before it decides how many minutes it takes.
+# What we want to know about each question. The AI fills in the fields in this order, so it
+# thinks about the steps of a question before it decides about the minutes.
+QUESTION_FIELDS = {
+    "name": {"type": "string", "description": "The number of the question, such as 2b"},
+    "work": {"type": "string", "description": "What to do, in 3 to 8 words"},
+    "steps": {"type": "string", "description": "How the student answers it, step by step, and "
+              "where the student gets stuck. Without minutes"},
+}
+for part, meaning in config.WORK_PARTS.items():
+    QUESTION_FIELDS[part] = {"type": "integer", "description": f"Minutes for: {meaning}"}
+
+# What an answer must look like: a list of questions with these fields
 AI_ANSWER = {
     "type": "object",
     "properties": {"questions": {"type": "array", "items": {
         "type": "object",
-        "properties": {
-            "name": {"type": "string", "description": "The number of the question, such as 2b"},
-            "work": {"type": "string", "description": "What to do, in 3 to 8 words"},
-            "steps": {"type": "string", "description": "What the student does, step by step, "
-                      "with the minutes of each step in brackets"},
-            "minutes": {"type": "number", "description": "The minutes of these steps together"},
-        },
-        "required": ["name", "work", "steps", "minutes"],
+        "properties": QUESTION_FIELDS,
+        "required": list(QUESTION_FIELDS),
     }}},
     "required": ["questions"],
 }
@@ -248,7 +252,7 @@ def read_assignment(pdf, text, about, language):
     }
     try:
         questions = json.loads(first_answer(request))["questions"]
-        minutes = sum(question["minutes"] for question in questions)
+        minutes = sum(question[part] for question in questions for part in config.WORK_PARTS)
     except AIError:
         raise
     except Exception as error:

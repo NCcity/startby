@@ -183,7 +183,7 @@
 /* ---------- The questions of an assignment ---------- */
 
 ul.questions {
-    max-height: 32rem;
+    max-height: 60rem;
     margin: 0;
     padding: 0;
     overflow-y: auto;
@@ -202,12 +202,22 @@ ul.questions {
     cursor: pointer;
 }
 
-.questions p {
-    margin: 0.5rem 0 0;
+/* What opens after a tap: the steps, and below them each part of the work with its minutes */
+.questions div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.2rem 0.6rem;
+    margin-top: 0.5rem;
     padding: 0.6rem 0.8rem;
     border-radius: 0.8rem;
     background: #f4eefe;
     font-size: 0.9rem;
+}
+
+.questions p {
+    grid-column: 1 / -1;
+    margin: 0 0 0.4rem;
+    font-size: inherit;
 }
 
 .questions b {
@@ -222,6 +232,7 @@ ul.questions {
 .questions i {
     font-style: normal;
     font-weight: 500;
+    text-align: end;
 }
 
 .questions progress {

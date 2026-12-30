@@ -40,9 +40,14 @@ def finished_tasks(plans, reports, test_mode):
 
 # ---------- The estimate ----------
 
+def question_minutes(question):
+    """The time for one question: the minutes of all the parts of its work together."""
+    return sum(question[part] for part in config.WORK_PARTS)
+
+
 def total_hours(questions):
     """The time for the whole assignment: the minutes of all its questions together, in hours."""
-    hours = sum(question["minutes"] for question in questions) / 60
+    hours = sum(question_minutes(question) for question in questions) / 60
     hours = min(max(hours, config.MIN_ESTIMATED_HOURS), config.MAX_ESTIMATED_HOURS)
     return round(hours, 1)
 
