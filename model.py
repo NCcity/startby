@@ -235,8 +235,11 @@ def ask_gemini(ai_model, request):
     """Send our request to one of Google's AIs. Returns Google's whole answer."""
     address = f"https://generativelanguage.googleapis.com/v1beta/models/{ai_model}:generateContent"
     key = st.secrets["gemini_key"].strip()
-    response = requests.post(address, headers={"x-goog-api-key": key}, json=request,
-                             timeout=config.AI_WAIT_SECONDS)
+    try:
+        response = requests.post(address, headers={"x-goog-api-key": key}, json=request,
+                                 timeout=config.AI_WAIT_SECONDS)
+    except requests.Timeout:
+        return {"error": {"message": "The AI took too long to answer."}}
     return response.json()
 
 

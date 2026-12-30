@@ -277,12 +277,17 @@ def test_the_ai_looks_for_the_deadline(monkeypatch, answer, deadline):
     assert find_deadline(files=[], text="Submit by 14/1", today=date(2027, 1, 4)) == deadline
 
 
-def test_if_one_ai_is_busy_we_ask_the_next_one(monkeypatch):
+@pytest.mark.parametrize("problem", ["busy", "too slow"])
+def test_if_one_ai_does_not_answer_we_ask_the_next_one(monkeypatch, problem):
     asked = []
 
     def post(address, **options):
         asked.append(address)
-        return refusal("This model is busy.") if len(asked) == 1 else answer_with(GOOD_ANSWER)
+        if len(asked) > 1:
+            return answer_with(GOOD_ANSWER)
+        if problem == "too slow":
+            raise requests.Timeout
+        return refusal("This model is busy.")
 
     assert len(ask(monkeypatch, post)) == 1
     assert len(asked) == 2
