@@ -100,7 +100,6 @@ TEXTS = {
     "medium": "בינונית",
     "hard": "קשה",
     "Reading": "קריאה",
-    "Working it out": "פתרון",
     "Trial and error": "ניסוי וטעייה",
     "Writing": "כתיבה",
     "Put it in your calendar": "הוסיפו ליומן שלכם",

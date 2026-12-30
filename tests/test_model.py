@@ -194,7 +194,7 @@ def ask(monkeypatch, post, pdf=None, text="1. Find the price."):
     return read_assignment(pdf=pdf, text=text, about="Problem set, Calculus I", language="English")
 
 
-QUESTION = make_question("hard", lecturer_minutes=25)
+QUESTION = make_question(25, level="hard")
 GOOD_ANSWER = json.dumps({"questions": [QUESTION]})
 
 
@@ -243,7 +243,7 @@ def test_if_every_ai_is_busy_we_get_the_reason(monkeypatch):
 
 @pytest.mark.parametrize("answer", [
     "Hi", "{}", '{"questions": [{"name": "1", "level": "easy"}]}',
-    json.dumps({"questions": [make_question("impossible")]}),
+    json.dumps({"questions": [make_question(level="impossible")]}),
     json.dumps({"questions": [make_question(text="poem")]}),
 ])
 def test_a_strange_answer_of_the_ai_is_an_error(monkeypatch, answer):

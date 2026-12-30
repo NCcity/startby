@@ -133,27 +133,38 @@ def show_estimate(plan):
 
 
 def show_questions(questions):
-    """The time of each question, with a bar. A tap on a question opens the work behind it.
+    """The time of each question, with a bar. A tap on a question opens its steps.
 
-    The longest question has a full bar.
+    The longest question has a full bar. The colour of the number shows how hard the question is.
     """
     longest = max(controller.question_minutes(question) for question in questions)
     rows = ""
     for question in questions:
         minutes = controller.question_minutes(question)
-        parts = f"<span>{say('How hard is it?')}</span><i>{say(question['level'])}</i>"
-        for name, part_minutes in controller.question_parts(question).items():
-            parts += (f"<span>{say(name)}</span>"
-                      f"<i>{say('{minutes} min', minutes=part_minutes)}</i>")
         rows += (f"<li class=\"{question['level']}\"><details><summary>"
                  f"<b>{html.escape(question['name'])}</b>"
                  f"<span>{html.escape(question['work'])}</span>"
                  f"<i>{say('{minutes} min', minutes=minutes)}</i>"
                  f'<progress value="{minutes}" max="{longest}"></progress></summary>'
-                 f"<div><p>{html.escape(question['steps'])}</p>{parts}</div></details></li>")
+                 f"<div>{steps_of(question)}</div></details></li>")
     st.subheader(say("Where the time goes"))
     st.write(say("Tap a question to see its steps."))
     st.html(f'<ul class="questions">{rows}</ul>')
+
+
+def steps_of(question):
+    """The lines that open after a tap: each part of the work on a question, with its minutes."""
+    lines = [
+        (say("Reading"), controller.reading_minutes(question)),
+        *[(html.escape(step["step"]), step["minutes"]) for step in question["steps"]],
+        (say("Trial and error"), question["trial_and_error"]),
+        (say("Writing"), controller.writing_minutes(question)),
+    ]
+    text = f"<span>{say('How hard is it?')}</span><i>{say(question['level'])}</i>"
+    for name, minutes in lines:
+        if minutes > 0:
+            text += f"<span>{name}</span><i>{say('{minutes} min', minutes=minutes)}</i>"
+    return text
 
 
 def show_next_steps(plan):

@@ -45,26 +45,24 @@ def round_up(number):
 
 # ---------- The estimate ----------
 
-def question_parts(question):
-    """The minutes an average student needs for each part of the work on one question.
+def reading_minutes(question):
+    """The time to read the texts. The harder the material, the slower a student reads."""
+    return round_up(question["words_to_read"] / config.READING_SPEED[question["level"]])
 
-    The AI told us how hard the question is, and how much work. A lecturer makes no mistakes, so
-    what a student needs on top of the lecturer's time is trial and error.
-    """
-    level = question["level"]
-    lecturer_minutes = question["lecturer_minutes"]
-    parts = {
-        "Reading": question["words_to_read"] / config.READING_SPEED[level],
-        "Working it out": lecturer_minutes,
-        "Trial and error": lecturer_minutes * (config.STUDENT_FACTOR[level] - 1),
-        "Writing": question["words_to_write"] / config.WRITING_SPEED[question["text"]],
-    }
-    return {name: round_up(minutes) for name, minutes in parts.items()}
+
+def writing_minutes(question):
+    """The time to write the text of the answer. An essay needs more planning than a short answer."""
+    return round_up(question["words_to_write"] / config.WRITING_SPEED[question["text"]])
 
 
 def question_minutes(question):
-    """The time for one question: all the parts of the work on it together."""
-    return sum(question_parts(question).values())
+    """The time an average student needs for one question.
+
+    The AI estimated the steps and the trial and error, and we add the reading and the writing.
+    """
+    steps = sum(step["minutes"] for step in question["steps"])
+    return (steps + question["trial_and_error"]
+            + reading_minutes(question) + writing_minutes(question))
 
 
 def total_hours(questions):
