@@ -657,6 +657,14 @@ def test_the_sign_in_keeps_the_first_day_that_the_user_chose(tabs, google):
     assert "- Thursday, January 7, 17:00 to 18:30" in all_text(app)
 
 
+def test_the_sign_in_keeps_the_time_that_the_user_chose(tabs, google, monkeypatch):
+    set_clock(monkeypatch, day=4, hour=22)  # so the work begins tomorrow
+    app = plan_a_task(open_app())
+    start_times(app).select(start_times(app).options[2]).run()
+    sign_in_with(google, app)
+    assert "- Tuesday, January 5, 10:00 to 11:30" in all_text(app)
+
+
 def test_if_the_user_ends_the_sign_in_at_google_they_can_sign_in_again(tabs, google):
     app = plan_and_add(sign_in_with(google, open_app()))
     app.switch_page("views/my_calendar.py").run()
@@ -907,6 +915,8 @@ def test_the_user_can_choose_a_time_on_the_first_day(tabs, screen, browser):
     assert start_times(app).value[0].hour == 9
     app = open_app("my_calendar")  # the next visit
     assert app.date_input[0].value == date(2027, 1, 7) and time_buttons(app)[0] == "09:00 to 10:30"
+    app.date_input[0].set_value(date(2027, 1, 8)).run()
+    assert time_buttons(app) == ["09:00 to 10:30", "17:00 to 18:30", "17:00 to 18:00"]
 
 
 def test_the_times_to_choose_from_are_free(tabs, own_calendar):

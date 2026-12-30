@@ -351,9 +351,9 @@ def free_slots(day, hours, events, now):
             if end <= end_of_day and is_free(start, end, events)]
 
 
-def best_slot(day, hours, events, now):
-    """The free time slot on this day that starts closest to WORK_STARTS, or None."""
-    best_start = datetime.combine(day, time(config.WORK_STARTS), now.tzinfo)
+def best_slot(day, best_time, hours, events, now):
+    """The free time slot on this day that starts closest to the best time, or None."""
+    best_start = datetime.combine(day, best_time, now.tzinfo)
     return min(free_slots(day, hours, events, now),
                key=lambda slot: abs(slot[0] - best_start), default=None)
 
@@ -370,8 +370,11 @@ def slots_to_choose(slot, events, now):
     return sorted({slot, *choice})
 
 
-def time_slots(task, first_day, events, knows_calendar, now):
+def time_slots(task, first_day, events, knows_calendar, now, first_time=time(config.WORK_STARTS)):
     """When to work on a task from the first day on: its time slots, in the order of the calendar.
+
+    On the first day the work starts as close to the first time as possible, and on the other days
+    as close to WORK_STARTS as possible.
 
     events are the times when the user is busy, and knows_calendar says if their own calendar is
     among them. A day gets one time slot for all its hours. If no free time is that long, we look
@@ -380,9 +383,10 @@ def time_slots(task, first_day, events, knows_calendar, now):
     free_hours = free_hours_by_day(events, task["deadline"], now)
     slots = []
     for day, hours_left in work_by_day(task, first_day, free_hours, knows_calendar).items():
+        best_time = first_time if day == first_day else time(config.WORK_STARTS)
         hours = hours_left
         while hours > 0:
-            slot = best_slot(day, hours, events + slots, now)
+            slot = best_slot(day, best_time, hours, events + slots, now)
             if slot is None:
                 hours -= 0.5
             else:
@@ -454,7 +458,7 @@ def calendar_file(task, events, notes):
             f"DTEND{kind}:{file_time(event['end'])}",
             f"SUMMARY:{text_for_file(event['title'])}",
             f"DESCRIPTION:{text_for_file(notes)}",
-            f"TRANSP:{'TRANSPARENT' if event['all_day'] else 'OPAQUE'}",  # is the user free or busy?
+            f"TRANSP:{'TRANSPARENT' if event['all_day'] else 'OPAQUE'}",  # free or busy
             "END:VEVENT",
         ]
     lines.append("END:VCALENDAR")

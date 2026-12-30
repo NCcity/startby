@@ -3,7 +3,7 @@
 Run them from the main folder with:  python -m pytest
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
@@ -410,10 +410,11 @@ def test_a_far_deadline_does_not_make_the_calendar_too_long():
 
 # ---------- Time slots for the work ----------
 
-def show_slots(task, now, first_day=None, events=(), knows_calendar=False):
+def show_slots(task, now, first_day=None, events=(), knows_calendar=False, **options):
     """The time slots of a task, such as 04/01 17:00 to 18:30. They start today, or later."""
     now = israel_time(now)
-    slots = controller.time_slots(task, first_day or now.date(), list(events), knows_calendar, now)
+    slots = controller.time_slots(task, first_day or now.date(), list(events), knows_calendar, now,
+                                  **options)
     return [f"{start:%d/%m %H:%M} to {end:%H:%M}" for start, end in slots]
 
 
@@ -443,6 +444,16 @@ def test_the_work_starts_today_or_on_the_day_that_the_user_chose(first_day, days
     # Every day gets the user's hours, and the last day the rest of the 5 hours
     slots = show_slots(make_calendar_plan(expected_hours=4.8), "2027-01-01 10:00", first_day)
     assert slots == [f"{day} 17:00 to 18:30" for day in days[:3]] + [f"{days[3]} 17:00 to 17:30"]
+
+
+@pytest.mark.parametrize("events, first_slot", [
+    ([], "07/01 10:00 to 11:30"),
+    ([make_event("2027-01-07 10:00", "2027-01-07 13:00")], "07/01 08:00 to 09:30"),  # the closest
+])
+def test_the_first_day_starts_close_to_the_time_that_the_user_chose(events, first_slot):
+    task = make_calendar_plan(expected_hours=4.5)
+    slots = show_slots(task, "2027-01-06 07:00", date(2027, 1, 7), events, first_time=time(10))
+    assert slots == [first_slot, "08/01 17:00 to 18:30", "09/01 17:00 to 18:30"]
 
 
 @pytest.mark.parametrize("now, slot, events, starts", [

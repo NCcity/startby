@@ -1,6 +1,6 @@
 """When the user is busy, and when they work on their tasks."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from urllib.parse import urlencode
 
 import streamlit as st
@@ -104,19 +104,27 @@ def first_days():
     return memory.recall("first_days") or {}
 
 
+def first_times():
+    """The times at which the user wants to start on these days, such as 10:00:00."""
+    return memory.recall("first_times") or {}
+
+
 def find_slots(task):
-    """Look for time to work on a task, from today on or from the day that the user chose.
+    """Look for time to work on a task: from today on, or from the day and time of the user.
 
     We look in the user's calendar and between their other tasks. We remember the time slots, so
     they stay the same if the calendar changes.
     """
     now = model.current_time()
-    first_day = date.fromisoformat(first_days().get(task["plan_code"], now.date().isoformat()))
-    old_slots = my_slots().get(task["plan_code"], [])  # the new ones replace them
+    plan_code = task["plan_code"]
+    first_day = first_days().get(plan_code, now.date().isoformat())
+    first_time = first_times().get(plan_code, time(config.WORK_STARTS).isoformat())
+    old_slots = my_slots().get(plan_code, [])  # the new ones replace them
     events = [event for event in busy_times() if event not in old_slots]
-    slots = controller.time_slots(task, first_day, events,
-                                  knows_calendar=my_events() is not None, now=now)
-    remember_slots(task["plan_code"], slots)
+    slots = controller.time_slots(task, date.fromisoformat(first_day), events,
+                                  knows_calendar=my_events() is not None, now=now,
+                                  first_time=time.fromisoformat(first_time))
+    remember_slots(plan_code, slots)
 
 
 def remember_slots(plan_code, slots):
@@ -221,6 +229,10 @@ def change_first_time(task, old_slot):
     new_slot = state[f"first_time_{plan_code}"]
     other_slots = [slot for slot in my_slots()[plan_code] if slot != old_slot]
     remember_slots(plan_code, sorted([*other_slots, new_slot]))
+    # If we look for new time slots later, such as after the sign-in, we start from here again
+    start = new_slot[0]
+    memory.remember("first_days", {**first_days(), plan_code: start.date().isoformat()})
+    memory.remember("first_times", {**first_times(), plan_code: start.time().isoformat()})
 
 
 def warn_if_it_does_not_fit(task):
