@@ -25,6 +25,18 @@ SAMPLE_PDF = Path(__file__).parent.parent / "docs" / "sample_assignment_en.pdf"
 
 # ---------- Helpers that open screens and fill in forms ----------
 
+def set_clock(monkeypatch, day, hour=7):
+    """From now on, it is this hour of a day in January 2027."""
+    now = datetime(2027, 1, day, hour, tzinfo=ZoneInfo("Asia/Jerusalem"))
+    monkeypatch.setattr(model, "current_time", lambda: now)
+
+
+@pytest.fixture(autouse=True)
+def january_4(monkeypatch):
+    """Every test starts in the morning of Monday, January 4."""
+    set_clock(monkeypatch, day=4)
+
+
 def open_app(screen="plan", **link):
     """Open a screen. The link holds what comes after the ? in the address, such as test="1"."""
     app = AppTest.from_file("../app.py", default_timeout=10)
@@ -172,8 +184,19 @@ def test_a_task_that_does_not_fit(tabs, monkeypatch):
     assert "15 hours a day" in all_text(app)
 
 
+def test_a_deadline_in_the_past_can_not_be_chosen(tabs, monkeypatch):
+    monkeypatch.setattr(model, "find_deadline", lambda **assignment: date(2026, 12, 9))
+    app = open_app()
+    app.text_area(key="plan_text").input("1. Find the price.").run()
+    deadline = app.date_input(key="plan_deadline")
+    assert (deadline.min, deadline.value) == (date(2027, 1, 4), None)
+    assert "The assignment says 09/12/2026, but that day is over" in captions(app)
+    deadline.set_value(date(2027, 1, 4)).run()
+    assert "that day is over" not in captions(app)
+
+
 @pytest.mark.parametrize("answers, message", [
-    ({"days_until_deadline": -1}, "already passed"),
+    ({"days_until_deadline": -1}, "Choose a deadline"),
     ({"text": "  "}, "Take a picture of the assignment, upload it, or paste its text"),
 ])
 def test_a_wrong_answer_gets_a_message_and_is_not_saved(tabs, answers, message):
@@ -213,7 +236,7 @@ def test_rows_are_marked_with_their_source(tabs, link, source):
 ])
 def test_the_links_between_the_screens_keep_test_mode_and_the_language(tabs, link, ending):
     links = open_app(**link).get("page_link")
-    assert [link.proto.query_string for link in links] == [ending] * 4
+    assert [link.proto.query_string for link in links] == [ending] * 5  # 4 screens and the privacy page
 
 
 def test_the_button_changes_the_language(tabs):
@@ -230,12 +253,12 @@ def english_words(app):
               *app.text_area, *app.selectbox, *app.file_uploader, *app.page_link, *app.metric]
     texts = [all_text(app), captions(app), *[part.value for part in app.subheader],
              *[field.label for field in fields], *[part.label for part in app.expander]]
-    text = re.sub(r"\(https:.*?\)", "", " ".join(texts))  # without the addresses of links
-    names = {"StartBy", "English", "PDF", "Google", "Apple", "iCal", "iCloud", "private"}
+    text = re.sub(r"\(https:.*?\)|קוד תכנון: \w+", "", " ".join(texts))  # without links and codes
+    names = {"StartBy", "English", "PDF", "Google", "Apple", "iCal", "iCloud", "private", "GitHub"}
     return set(re.findall("[A-Za-z]{2,}", text)) - names
 
 
-@pytest.mark.parametrize("screen", ["plan", "report", "my_calendar", "insights"])
+@pytest.mark.parametrize("screen", ["plan", "report", "my_calendar", "insights", "privacy"])
 def test_the_hebrew_screens_have_no_english_left(tabs, screen):
     assert not english_words(open_app(screen, lang="he"))
 
@@ -245,10 +268,13 @@ def test_the_hebrew_answer_has_no_english_left(tabs):
     app.selectbox(key="plan_course").select("H9009")
     app.pills(key="plan_type").select("T2")
     app.text_area(key="plan_text").input("1. מצאו את המחיר.")
-    app.date_input(key="plan_deadline").set_value(model.current_time().date())
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 20))
     app.number_input(key="plan_hours_per_day").set_value(2)
     app = press_main_button(app)
-    assert app.metric
+    assert app.metric and app.date_input
+    assert not english_words(app)
+    app.switch_page("views/my_calendar.py").run()
+    assert app.date_input
     assert not english_words(app)
 
 
@@ -326,16 +352,13 @@ LINK = "https://calendar.google.com/calendar/ical/me/private-123/basic.ics"
 
 @pytest.fixture
 def own_calendar(monkeypatch):
-    """It is the morning of January 4, and the user has a shift from 12:00 to 19:00 that day."""
-    def time(hour):
-        return datetime(2027, 1, 4, hour, tzinfo=ZoneInfo("Asia/Jerusalem"))
-
+    """The user has a shift from 12:00 to 19:00 on January 4. With two breaks, 6 hours are free."""
     def busy_times(link):
         if link != LINK:
             raise model.CalendarError(model.NO_CALENDAR)
-        return [(time(12), time(19))]
+        return [tuple(datetime(2027, 1, 4, hour, tzinfo=ZoneInfo("Asia/Jerusalem"))
+                      for hour in (12, 19))]
 
-    monkeypatch.setattr(model, "current_time", lambda: time(7))
     monkeypatch.setattr(model, "busy_times", busy_times)
 
 
@@ -350,13 +373,13 @@ def test_a_connected_calendar_fills_in_the_free_hours(tabs, own_calendar):
     assert hours.value is None and "Choose the deadline" in captions(app)
 
     app.date_input(key="plan_deadline").set_value(date(2027, 1, 5)).run()
-    assert app.number_input(key="plan_hours_per_day").value == 1.5  # 20% of the 7 free hours
-    assert "your calendar has 7 hours of free time" in captions(app)
+    assert app.number_input(key="plan_hours_per_day").value == 1  # 20% of the 6 free hours
+    assert "your calendar has 6 hours of free time" in captions(app)
 
-    # With another deadline there is another average: 7 hours on January 4, and 14 on January 5
+    # With another deadline there is another average: 6 hours on January 4, and 14 on January 5
     app.date_input(key="plan_deadline").set_value(date(2027, 1, 6)).run()
     assert app.number_input(key="plan_hours_per_day").value == 2
-    assert "14 hours on the freest day and 7 hours on the busiest one" in captions(app)
+    assert "14 hours on the freest day and 6 hours on the busiest one" in captions(app)
 
 
 def test_connecting_replaces_the_number_but_later_the_users_own_number_stays(tabs, own_calendar):
@@ -364,7 +387,7 @@ def test_connecting_replaces_the_number_but_later_the_users_own_number_stays(tab
     app.date_input(key="plan_deadline").set_value(date(2027, 1, 5))
     app.number_input(key="plan_hours_per_day").set_value(8)
     connect_calendar(app)
-    assert app.number_input(key="plan_hours_per_day").value == 1.5
+    assert app.number_input(key="plan_hours_per_day").value == 1
 
     app.number_input(key="plan_hours_per_day").set_value(4).run()
     app.date_input(key="plan_deadline").set_value(date(2027, 1, 6)).run()
@@ -410,7 +433,9 @@ def test_reporting_one_of_my_tasks(tabs):
 
     app.button[-1].click().run()  # report another task
     assert "You have no open tasks here" in all_text(app)
-    assert app.session_state["memory"]["slots"] == {}  # so its time is free again
+    assert app.session_state["memory"]["times"] == {}  # so its time is free again
+    app.switch_page("views/plan.py").run()
+    assert app.title[0].value == "When do you have to start?"  # and not the answer about this task
 
 
 def test_only_my_own_tasks_can_be_reported(tabs):
@@ -469,15 +494,55 @@ def test_every_work_day_can_go_to_google_calendar(tabs, screen):
     assert time_buttons(app) == ["17:00 to 18:30", "17:00 to 18:30", "17:00 to 18:00"]
     link = app.get("link_button")[0].proto.url
     assert link.startswith("https://calendar.google.com/calendar/render?action=TEMPLATE")
-    assert "Calculus+I" in link and "T170000" in link
+    assert "Calculus+I" in link and "20270104T170000" in link  # the work starts today
     assert tabs["plans"].records[0]["plan_code"] in link
+
+
+@pytest.mark.parametrize("screen", ["plan", "my_calendar"])
+def test_the_user_can_choose_a_later_day_to_start(tabs, screen):
+    app = plan_a_task(open_app())  # 4 hours at 1.5 hours a day, until February 3
+    app.switch_page(f"views/{screen}.py").run()
+    first_day = app.date_input[0]
+    assert first_day.label == "When do you want to start?"
+    assert (first_day.value, first_day.min) == (date(2027, 1, 4), date(2027, 1, 4))
+    assert first_day.max == date(2027, 1, 31)  # the latest day to start
+    assert "Sunday, January 31 is the latest day" in captions(app)
+
+    first_day.set_value(date(2027, 1, 7)).run()
+    assert [button.proto.label for button in app.get("link_button")] == [
+        "Thursday, January 7, 17:00 to 18:30", "Friday, January 8, 17:00 to 18:30",
+        "Saturday, January 9, 17:00 to 18:00"]
+    app.switch_page("views/my_calendar.py").run()
+    assert app.date_input[0].value == date(2027, 1, 7)
+
+
+def test_work_that_has_to_start_today_has_no_other_day(tabs):
+    app = plan_a_task(open_app(), days_until_deadline=3)
+    assert app.title[0].value == "Start by Monday, January 4"
+    assert not app.date_input
+
+
+def test_when_the_planned_times_are_over_the_user_can_choose_a_new_day(tabs, monkeypatch):
+    app = plan_a_task(open_app(), days_until_deadline=3)  # January 4 to 6
+    app.switch_page("views/my_calendar.py")
+    set_clock(monkeypatch, day=6, hour=12)
+    app.run()
+    assert time_buttons(app) == ["17:00 to 18:00"]  # only the last time is still to come
+
+    set_clock(monkeypatch, day=6, hour=18)
+    app.run()
+    assert not time_buttons(app)
+    assert app.date_input[0].value is None
+    assert "The planned times are over" in captions(app)
+    app.date_input[0].set_value(date(2027, 1, 6)).run()
+    assert time_buttons(app) == ["18:00 to 22:00"]
 
 
 def test_the_work_goes_into_the_free_time_of_a_connected_calendar(tabs, own_calendar, monkeypatch):
     app = connect_calendar(open_app())
     app = plan_a_task(app, days_until_deadline=2, hours_per_day=2)
-    assert "These times are free in your calendar" in all_text(app)
-    times = ["19:00 to 20:30", "17:00 to 19:30"]  # after the shift, and more on the free day
+    assert "These times are free in your calendar, with a break of at least 30" in all_text(app)
+    times = ["19:30 to 21:00", "17:00 to 19:30"]  # after the shift, and more on the free day
     assert time_buttons(app) == times
 
     # The times that the user already put in their calendar stay the same
@@ -491,14 +556,28 @@ def test_a_free_day_at_the_end_moves_the_start_date(tabs, own_calendar):
     app = plan_a_task(app, days_until_deadline=2, hours_per_day=3)
     # 4 hours at 3 hours a day are two days of work, but the second day is free enough for them all
     assert app.title[0].value == "Start by Tuesday, January 5"
+    assert time_buttons(app) == ["19:30 to 21:00", "17:00 to 19:30"]
+    app.date_input[0].set_value(date(2027, 1, 5)).run()
     assert time_buttons(app) == ["17:00 to 21:00"]
+
+
+def test_the_old_times_of_a_task_are_not_in_the_way_of_its_new_ones(tabs, own_calendar, monkeypatch):
+    app = connect_calendar(open_app())
+    app = plan_a_task(app)
+    times = time_buttons(app)
+    # The user added the times to their own calendar, so they come back as events
+    monkeypatch.setattr(model, "busy_times", lambda link: [
+        tuple(datetime.fromisoformat(moment) for moment in slot)
+        for slots in app.session_state["memory"]["times"].values() for slot in slots])
+    app.date_input[0].set_value(date(2027, 1, 5)).run()
+    assert time_buttons(app)[0] == times[1]
 
 
 def test_two_tasks_get_different_times(tabs):
     app = plan_a_task(open_app())
     app = press_main_button(app)  # plan another task
-    app = plan_a_task(app)
-    assert time_buttons(app) == ["15:30 to 17:00", "15:30 to 17:00", "16:00 to 17:00"]
+    app = plan_a_task(app)  # with a break before the times of the first one
+    assert time_buttons(app) == ["15:00 to 16:30", "15:00 to 16:30", "15:30 to 16:30"]
 
 
 def test_a_long_task_shows_only_its_first_times(tabs, monkeypatch):
@@ -512,10 +591,10 @@ def test_a_deleted_task_is_gone_and_its_time_is_free_again(tabs):
     app = plan_a_task(open_app())
     plan_code = tabs["plans"].records[0]["plan_code"]
     app.switch_page("views/my_calendar.py").run()
-    assert plan_code in all_text(app) and plan_code in app.session_state["memory"]["slots"]
+    assert plan_code in all_text(app) and plan_code in app.session_state["memory"]["times"]
     press(app, "Yes, delete it")
     assert "There are no open tasks here" in all_text(app)
-    assert app.session_state["memory"]["slots"] == {}
+    assert app.session_state["memory"]["times"] == {}
     assert tabs["deleted"].records[0]["plan_code"] == plan_code
     app.switch_page("views/plan.py").run()
     assert app.title[0].value == "When do you have to start?"  # and not the answer about this task

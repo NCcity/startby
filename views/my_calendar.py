@@ -57,10 +57,10 @@ def show_task(task, today):
         st.write(say("Deadline: {date}. Plan code: {code}",
                      date=common.long_date(task["deadline"]), code=task["plan_code"]))
         common.warn_if_it_does_not_fit(task)
-        slots = controller.slots_to_come(task["slots"], model.current_time())
-        if slots:
-            with st.expander(say("Put it in your calendar"), icon="📅"):
-                common.slot_buttons(task, slots)
+        if task["slots"]:
+            with st.expander(say("When to work"), icon="📅"):
+                common.ask_first_day(task)
+                common.slot_buttons(task)
         with st.container(horizontal=True, vertical_alignment="center"):
             st.page_link("views/report.py", label=say("Report time"), icon="⏱️",
                          query_params=common.address(code=task["plan_code"]))
@@ -78,9 +78,7 @@ def delete_button(plan_code):
             except model.SheetError as error:
                 st.error(say(str(error)))
             else:
-                common.forget_slots(plan_code)
-                if state.get("plan_result", {}).get("plan_code") == plan_code:
-                    del state.plan_result  # so the screen Plan a task doesn't show it any more
+                common.forget_task(plan_code)
                 st.rerun()
 
 

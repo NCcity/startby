@@ -60,6 +60,12 @@ TEXTS = {
         "**חלק מהעבודה לא נכנס לזמן הפנוי שלכם.** אפשר להזיז משהו?",
     "Tap a time to add it to Google Calendar:": "הקישו על זמן כדי להוסיף אותו ליומן Google:",
     "{day}, {start} to {end}": "{day}, {start} עד {end}",
+    "When to work": "מתי לעבוד",
+    "When do you want to start?": "מתי אתם רוצים להתחיל?",
+    "The earlier you start, the better. {date} is the latest day.":
+        "כמה שתתחילו מוקדם יותר, כך עדיף. היום האחרון להתחיל הוא {date}.",
+    "The planned times are over. If there is still work to do, choose a new day.":
+        "הזמנים שתכננו כבר עברו. אם נשארה עבודה, בחרו יום חדש.",
     "Later, the next times appear on the screen **Calendar**.":
         "הזמנים הבאים יופיעו בהמשך במסך **יומן**.",
     "Add them all to Apple Calendar": "הוספת כולם ללוח השנה של Apple",
@@ -80,6 +86,8 @@ TEXTS = {
     "When is the deadline?": "מתי צריך להגיש?",
     "Looking for the deadline in the assignment...": "מחפשים את מועד ההגשה במטלה...",
     "We found this date in the assignment. Is it right?": "מצאנו את התאריך הזה במטלה. הוא נכון?",
+    "The assignment says {date}, but that day is over. Choose another one.":
+        "במטלה כתוב {date}, אבל היום הזה כבר עבר. בחרו תאריך אחר.",
     "How many free hours a day do you have for it?": "כמה שעות פנויות ביום יש לכם בשביל המטלה?",
     "How many hours a day do you have for it, on average?":
         "כמה שעות ביום יש לכם בשביל המטלה, בממוצע?",
@@ -125,9 +133,10 @@ TEXTS = {
     "Start by {date}": "להתחיל עד {date}",
     "That is {days} of work at {hours} a day, with {spare} before the deadline.":
         "זה {days} של עבודה, {hours} ביום, עם {spare} לפני ההגשה.",
-    "You work the most on the days when you have the most free time. There is {spare} before the "
-    "deadline.":
-        "עובדים הכי הרבה בימים שבהם יש לכם הכי הרבה זמן פנוי. נשאר {spare} לפני ההגשה.",
+    "This is the latest day to start, with {spare} before the deadline. You work the most on the days "
+    "when you have the most free time.":
+        "זה היום האחרון להתחיל, עם {spare} לפני ההגשה. עובדים הכי הרבה בימים שבהם יש לכם הכי הרבה "
+        "זמן פנוי.",
     "**{hours} today**": "**{hours} היום**",
     "**{hours} a day** for {days}": "**{hours} ביום** במשך {days}",
     "Start today": "להתחיל היום",
@@ -157,10 +166,10 @@ TEXTS = {
     "medium": "בינונית",
     "hard": "קשה",
     "Trial and error": "ניסוי וטעייה",
-    "When to work": "מתי לעבוד",
-    "Put it in your calendar": "הוסיפו ליומן שלכם",
-    "These times are free in your calendar, and as close to {hour}:00 as possible.":
-        "הזמנים האלה פנויים ביומן שלכם, והם הכי קרובים שאפשר לשעה {hour}:00.",
+    "These times are free in your calendar, with a break of at least {minutes} minutes before and "
+    "after everything else. They are as close to {hour}:00 as possible.":
+        "הזמנים האלה פנויים ביומן שלכם, עם הפסקה של לפחות {minutes} דקות לפני ואחרי כל דבר אחר. הם "
+        "הכי קרובים שאפשר לשעה {hour}:00.",
     "We don't know when you are busy, so we suggest times around {hour}:00. Connect your calendar in "
     "the form, and we look for free time in it.":
         "אנחנו לא יודעים מתי אתם עסוקים, אז אנחנו מציעים זמנים סביב השעה {hour}:00. חברו את היומן "
@@ -236,6 +245,61 @@ TEXTS = {
     "{reports} about courses in the other language.": "{reports} על קורסים בשפה השנייה.",
     "With only a few reports, an average can change a lot.":
         "כשיש מעט דיווחים, הממוצע יכול להשתנות הרבה.",
+
+    # Privacy
+    "Privacy and terms": "פרטיות ותנאים",
+    "What we save": "מה אנחנו שומרים",
+    "When you plan or report a task, we save what you tell us about it: the course, the kind of task, "
+    "the dates and the hours, with a random code. We don't ask for names, emails, student numbers or "
+    "grades. We are students, and these numbers are for our course project, so they are also in its "
+    "[public files](https://github.com/NCcity/startby/tree/main/data).":
+        "כשמתכננים מטלה או מדווחים עליה, אנחנו שומרים את מה שאתם מספרים לנו עליה: הקורס, סוג המטלה, "
+        "התאריכים והשעות, עם קוד אקראי. אנחנו לא מבקשים שמות, מיילים, מספרי סטודנט או ציונים. אנחנו "
+        "סטודנטים, והמספרים האלה הם בשביל פרויקט בקורס שלנו, ולכן הם נמצאים גם "
+        "[בקבצים הציבוריים](https://github.com/NCcity/startby/tree/main/data) שלו.",
+    "Your assignment": "המטלה שלכם",
+    "Google's AI reads it to work out the time, and Google may use it to improve its products. We "
+    "don't save it.":
+        "הבינה המלאכותית של Google קוראת אותה כדי לחשב את הזמן, ו-Google עשויה להשתמש בה כדי לשפר את "
+        "המוצרים שלה. אנחנו לא שומרים אותה.",
+    "What stays in your browser": "מה נשאר בדפדפן שלכם",
+    "This phone or computer remembers your courses, the codes of your tasks, your work times and the "
+    "connection to your calendar. To delete them, delete the data of this site in your browser.":
+        "הטלפון או המחשב הזה זוכר את הקורסים שלכם, את קודי המטלות, את זמני העבודה ואת החיבור ליומן. "
+        "כדי למחוק אותם, מחקו בדפדפן את הנתונים של האתר הזה.",
+    "If you connect a calendar with its link": "אם מחברים יומן דרך הקישור שלו",
+    "We only look at when your events start and end, and we save nothing.":
+        "אנחנו בודקים רק מתי האירועים מתחילים ונגמרים, ולא שומרים כלום.",
+    "If you sign in with Google": "אם מתחברים עם Google",
+    "You let StartBy do three things:\n"
+    "1. See the list of your calendars, and when you are busy in them. We don't see what your events "
+    "are about.\n"
+    "2. Make one new calendar with the name StartBy.\n"
+    "3. Add your work times to this new calendar, and change or delete them. StartBy can't change "
+    "your other calendars.\n\n"
+    "We use this only to find free time and to add your work times. The list of your calendars "
+    "contains your email address, but we don't save the list or anything else from your calendars. "
+    "We don't give it to anybody, and we don't use it for ads or to train an AI. To end it, press "
+    "**Disconnect** in StartBy, or remove StartBy in your "
+    "[Google account](https://myaccount.google.com/connections).":
+        "אתם מאפשרים ל-StartBy לעשות שלושה דברים:\n"
+        "1. לראות את רשימת היומנים שלכם, ומתי אתם עסוקים. אנחנו לא רואים במה עוסקים האירועים.\n"
+        "2. ליצור יומן חדש אחד בשם StartBy.\n"
+        "3. להוסיף ליומן החדש את זמני העבודה שלכם, ולשנות או למחוק אותם. StartBy לא יכול לשנות את "
+        "היומנים האחרים שלכם.\n\n"
+        "אנחנו משתמשים בזה רק כדי למצוא זמן פנוי וכדי להוסיף את זמני העבודה שלכם. ברשימת היומנים "
+        "מופיעה כתובת המייל שלכם, אבל אנחנו לא שומרים את הרשימה או כל דבר אחר מהיומנים שלכם. אנחנו "
+        "לא מעבירים את זה לאף אחד, ולא משתמשים בזה לפרסומות או לאימון של בינה מלאכותית. כדי לסיים את "
+        "החיבור, לחצו על **ניתוק** ב-StartBy, או הסירו את StartBy "
+        "[בחשבון Google](https://myaccount.google.com/connections) שלכם.",
+    "Terms of use": "תנאי שימוש",
+    "StartBy is a free student project. Its times are only estimates, so check your deadlines "
+    "yourself. We can't promise that the app always works or that it keeps your tasks.":
+        "StartBy הוא פרויקט סטודנטים חינמי. הזמנים שלו הם רק הערכות, אז בדקו את מועדי ההגשה בעצמכם. "
+        "אנחנו לא יכולים להבטיח שהאפליקציה תמיד תעבוד או שהיא תשמור את המטלות שלכם.",
+    "Questions?": "שאלות?",
+    "Write to us on [GitHub](https://github.com/NCcity/startby/issues).":
+        "כתבו לנו [ב-GitHub](https://github.com/NCcity/startby/issues).",
 
     # Messages next to a field
     "Choose a task type from the list.": "בחרו סוג מטלה מהרשימה.",

@@ -121,14 +121,18 @@ def half_hours(day, now):
 
 
 def is_free(start, end, events):
-    """Does no event touch the time from start to end? An event is a pair: its start and its end."""
-    return not any(first < end and start < last for first, last in events)
+    """Is the time from start to end free, with a break before and after every event?
+
+    An event is a pair: its start and its end.
+    """
+    pause = timedelta(minutes=config.BREAK_MINUTES)
+    return not any(first < end + pause and start < last + pause for first, last in events)
 
 
 def free_hours_by_day(events, deadline, now):
     """The free hours of every day from today to the last work day: a dictionary.
 
-    We count the half hours that are still to come and that no event touches.
+    We count the half hours that are still to come and that are not too close to an event.
     """
     free_hours = {}
     for number in range(days_left(deadline, now.date())):
@@ -161,10 +165,10 @@ def share_out(hours_per_day, free_hours, knows_calendar):
     hours_by_day = {}
     for day, free in free_hours.items():
         hours = hours_per_day * free / average if knows_calendar else hours_per_day
+        hours = min(hours, free, config.MAX_HOURS_PER_DAY)
         if hours < min(config.SHORTEST_WORK, hours_per_day):
             hours = 0
-        half_hours_of_work = math.floor(round(hours * 2, config.ROUNDING_DIGITS))
-        hours_by_day[day] = min(half_hours_of_work / 2, free)
+        hours_by_day[day] = math.floor(round(hours * 2, config.ROUNDING_DIGITS)) / 2
     return hours_by_day
 
 
@@ -315,9 +319,9 @@ def calendar_weeks(tasks, today):
 
 # ---------- Time slots for the work ----------
 
-def work_by_day(task, free_hours, knows_calendar):
-    """How many hours to work on each day from the start date on: a dictionary."""
-    days = [day for day in free_hours if day >= task["start_by"]]
+def work_by_day(task, first_day, free_hours, knows_calendar):
+    """How many hours to work on each day from the first day on: a dictionary."""
+    days = [day for day in free_hours if day >= first_day]
     hours_left = math.ceil(round(task["expected_hours"] * 2, config.ROUNDING_DIGITS)) / 2
 
     # If the user's hours a day are not enough to finish in time, we try half an hour more, and
@@ -349,19 +353,19 @@ def free_slot(day, hours, events, now):
     return min(slots, key=lambda slot: abs(slot[0] - best_start), default=None)
 
 
-def time_slots(task, events, knows_calendar):
-    """When to work on a task: its time slots, in the order of the calendar.
+def time_slots(task, first_day, events, knows_calendar, now):
+    """When to work on a task from the first day on: its time slots, in the order of the calendar.
 
     events are the times when the user is busy, and knows_calendar says if their own calendar is
     among them. A day gets one time slot for all its hours. If no free time is that long, we look
     for half an hour less, and so on. The rest of the day's hours then get their own time slot.
     """
-    free_hours = free_hours_by_day(events, task["deadline"], task["created_at"])
+    free_hours = free_hours_by_day(events, task["deadline"], now)
     slots = []
-    for day, hours_left in work_by_day(task, free_hours, knows_calendar).items():
+    for day, hours_left in work_by_day(task, first_day, free_hours, knows_calendar).items():
         hours = hours_left
         while hours > 0:
-            slot = free_slot(day, hours, events + slots, task["created_at"])
+            slot = free_slot(day, hours, events + slots, now)
             if slot is None:
                 hours -= 0.5
             else:

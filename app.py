@@ -62,7 +62,8 @@ pages = {
                         url_path="calendar"),
     "insights": st.Page("views/insights.py", title=say("Insights"), icon="📊"),
 }
-current_page = st.navigation(list(pages.values()), position="hidden")
+privacy = st.Page("views/privacy.py", title=say("Privacy and terms"), icon="🔒")
+current_page = st.navigation([*pages.values(), privacy], position="hidden")
 
 st.html(FOLDER / "views" / "style.css")
 if state.hebrew:
@@ -83,3 +84,4 @@ if state.test_mode:
     st.badge(say("Test mode"), color="gray")
 
 current_page.run()
+st.page_link(privacy, query_params=common.address())

@@ -18,7 +18,7 @@ wake it.
 |---|---|---|
 | `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI, reads a connected calendar |
 | `controller.py` | Controller | Adds up and corrects the estimate, counts free hours, finds the start date and the time slots, fills the calendars, checks what users type |
-| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`. `common.py` holds the parts they share, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
+| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the page `privacy.py`. `common.py` holds the parts they share, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
 | `pictures/` | View | The drawings of our clock |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
@@ -48,18 +48,22 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    deadline and keep one spare day.
 4. **A connected calendar.** If the user connects a calendar, every day gets its own hours. The app
    looks at every day until the deadline, from 8:00 to 22:00, and counts the half hours without an
-   event. It suggests 20% of the average free time a day for this task, and the user can change
+   event. The half hour before an event and the one after it don't count, because everybody needs
+   a break. It suggests 20% of the average free time a day for this task, and the user can change
    it. A day with twice as much free time then gets twice as much work. We round down to half
-   hours, and a busy day with time for less than one hour of work gets none. For the start date we
+   hours, and a day with time for less than one hour of work gets none. For the start date we
    count back from the last work day until the hours are enough.
-5. **The time slots.** Every work day gets a time slot, as long as the hours of that day. The app
-   looks for the free time that is closest to 17:00, between the user's events and their other
-   tasks, and splits the hours if no free time is long enough. If the deadline is too close, it
-   looks for more hours a day, up to 12. A link to Google Calendar can hold only one event, so
-   every time slot has its own button. For Apple Calendar one file holds them all.
+5. **The time slots.** The start date is the latest day to start, but it is better to start early.
+   So the work begins today, and the user can choose another day until the start date. Every work
+   day gets a time slot, as long as the hours of that day. The app looks for the free time that is
+   closest to 17:00, between the user's events and their other tasks, with a break of half an hour
+   before and after each of them. It splits the hours if no free time is long enough. If the
+   deadline is too close, it looks for more hours a day, up to 12. A link to Google Calendar can
+   hold only one event, so every time slot has its own button. For Apple Calendar one file holds
+   them all.
 
-The 20%, the hours of the day and 17:00 are our own choices. In a normal week, 20% gives about 2
-hours a day. In an
+The 20%, the hours of the day, 17:00 and the break are our own choices. In a normal week, 20% gives
+about 2 hours a day. In an
 [American survey](https://nsse.indiana.edu/research/annual-results/2022/access/s1.fig2.html),
 students studied about 15 hours a week for all their courses together.
 

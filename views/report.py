@@ -30,7 +30,7 @@ def save_my_task(report):
     plan = plans.set_index("plan_code").loc[report["plan_code"]]
     remember_result(plan["estimated_hours"], report["actual_hours"])
     model.save_report(report)
-    common.forget_slots(report["plan_code"])
+    common.forget_task(report["plan_code"])
 
 
 def save_past_task(report):

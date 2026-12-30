@@ -37,11 +37,9 @@ def save():
         plan.update(controller.recommend(
             plan["estimated_hours"], plan["factor_used"], plan["deadline"], plan["hours_per_day"],
             today, plan["free_hours"]))
-        plan["slots"] = common.find_slots(plan)
         # Remember the answer before saving. Then a second click finds it and saves nothing.
         state.plan_result = plan
         plan["plan_code"] = model.save_plan(plan)
-        common.remember_slots(plan["plan_code"], plan["slots"])
         if not common.my_calendars():
             memory.remember("calendars", [plan["plan_code"]])
     except (model.AIError, model.SheetError) as error:
@@ -94,11 +92,16 @@ def fill_in_deadline():
 
 
 def ask_deadline(problems):
-    """The question about the deadline, and a note if we filled it in."""
-    st.date_input(say("When is the deadline?"), value=None, format="DD/MM/YYYY",
-                  key="plan_deadline")
-    if state.plan_deadline is not None and state.plan_deadline == state.get("found_deadline"):
+    """The question about the deadline, and a note about the one in the assignment."""
+    # A date before today can't be chosen, and Streamlit empties the field if we fill one in
+    st.date_input(say("When is the deadline?"), value=None, min_value=model.current_time().date(),
+                  format="DD/MM/YYYY", key="plan_deadline")
+    found = state.get("found_deadline")
+    if found is not None and found == state.plan_deadline:
         st.caption(say("We found this date in the assignment. Is it right?"))
+    elif found is not None and state.plan_deadline is None:
+        st.caption(say("The assignment says {date}, but that day is over. Choose another one.",
+                       date=f"{found:%d/%m/%Y}"))
     common.show_problem(problems, "deadline")
 
 
@@ -218,8 +221,9 @@ def show_answer(plan):
 def show_work(plan):
     """How much work it is for each day."""
     if plan["status"] == "on track" and plan["free_hours"] is not None:
-        st.write(say("You work the most on the days when you have the most free time. There is "
-                     "{spare} before the deadline.", spare=count(config.BUFFER_DAYS, "spare day")))
+        st.write(say("This is the latest day to start, with {spare} before the deadline. You work "
+                     "the most on the days when you have the most free time.",
+                     spare=count(config.BUFFER_DAYS, "spare day")))
         return
     if plan["status"] == "on track":
         st.write(say("That is {days} of work at {hours} a day, with {spare} before the deadline.",
@@ -298,16 +302,18 @@ def steps_of(question):
 def show_times(plan):
     """When the user can work on the task, with buttons for their own calendar."""
     st.subheader(say("When to work"))
+    plan["slots"] = common.slots_of(plan)
+    common.ask_first_day(plan)
     if plan["free_hours"] is None:
         st.write(say("We don't know when you are busy, so we suggest times around {hour}:00. "
                      "Connect your calendar in the form, and we look for free time in it.",
                      hour=config.WORK_STARTS))
     else:
-        st.write(say("These times are free in your calendar, and as close to {hour}:00 as "
-                     "possible.", hour=config.WORK_STARTS))
+        st.write(say("These times are free in your calendar, with a break of at least {minutes} "
+                     "minutes before and after everything else. They are as close to {hour}:00 as "
+                     "possible.", minutes=config.BREAK_MINUTES, hour=config.WORK_STARTS))
     common.warn_if_it_does_not_fit(plan)
-    if plan["slots"]:
-        common.slot_buttons(plan, plan["slots"])
+    common.slot_buttons(plan)
 
 
 def show_report_later(plan):
