@@ -13,9 +13,13 @@
     padding-top: 2.5rem;
 }
 
-/* On a phone, columns next to each other may become narrow. */
+/* On a phone, columns next to each other may become narrow. They never need a scrollbar. */
 .stMainBlockContainer .stColumn {
     min-width: 0;
+}
+
+.stMainBlockContainer .stHorizontalBlock {
+    overflow: visible;
 }
 
 /* ---------- The name of the app and the menu ---------- */
@@ -37,7 +41,6 @@
     padding: 0.45rem 0.1rem;
     border: 2.5px solid var(--ink);
     border-radius: 1rem;
-    background: white;
 }
 
 [class*="st-key-menu_"] p {
@@ -47,13 +50,17 @@
 }
 
 /* Each screen has its own colour, in the menu and in its banner. */
-.st-key-menu_on_plan a, .st-key-banner_plan, .st-key-banner_saved { background: #ffdf6b; }
-.st-key-menu_on_report a, .st-key-banner_report { background: #ffb8cd; }
-.st-key-menu_on_calendar a, .st-key-banner_calendar { background: #a9ddff; }
-.st-key-menu_on_insights a, .st-key-banner_insights { background: #d3c2ff; }
-.st-key-banner_on_track { background: #97ebd0; }
-.st-key-banner_hurry { background: #ffc285; }
-.st-key-banner_too_much { background: #ffb3b0; }
+.st-key-menu_on_plan, .st-key-banner_plan, .st-key-banner_saved { --color: #ffdf6b; }
+.st-key-menu_on_report, .st-key-banner_report { --color: #ffb8cd; }
+.st-key-menu_on_calendar, .st-key-banner_calendar { --color: #a9ddff; }
+.st-key-menu_on_insights, .st-key-banner_insights { --color: #d3c2ff; }
+.st-key-banner_on_track { --color: #97ebd0; }
+.st-key-banner_hurry { --color: #ffc285; }
+.st-key-banner_too_much { --color: #ffb3b0; }
+
+[class*="st-key-menu_"] a, [class*="st-key-menu_"] a:hover {
+    background: var(--color, white);
+}
 
 /* ---------- Banners and cards ---------- */
 
@@ -70,6 +77,7 @@
 
 [class*="st-key-banner_"] {
     padding-block: 0.6rem;
+    background: var(--color);
 }
 
 [class*="st-key-banner_"] h1 {
