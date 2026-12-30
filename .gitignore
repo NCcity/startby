@@ -1,0 +1,10 @@
+# Secrets: never commit these
+.streamlit/secrets.toml
+service_account*.json
+*.key
+
+# Files Python creates
+__pycache__/
+.pytest_cache/
+venv/
+.venv/

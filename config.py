@@ -1,0 +1,27 @@
+"""All the numbers and names the app uses. Change them here, not in the code."""
+
+# The correction factor
+PRIOR_STRENGTH = 5  # the starting factor counts as much as this many reports
+MIN_NOTEBOOK_REPORTS = 3  # use a factor from our notebook only if it has at least this many reports
+
+# The start date
+BUFFER_DAYS = 1  # spare days kept free before the deadline
+MAX_HOURS_PER_DAY = 12  # more than this in one day does not fit
+
+# How sure we are, by number of reports
+MEDIUM_EVIDENCE_REPORTS = 5  # from this many reports the evidence is Medium, below it is Low
+HIGH_EVIDENCE_REPORTS = 15  # from this many reports the evidence is High
+
+# What a user may enter
+MIN_ESTIMATED_HOURS = 0.5  # smallest estimate we accept
+MAX_ESTIMATED_HOURS = 100  # largest estimate we accept
+MIN_ACTUAL_HOURS = 0.5  # smallest actual time we accept
+MAX_ACTUAL_HOURS = 200  # largest actual time we accept
+MIN_HOURS_PER_DAY = 0.5  # smallest number of free hours per day we accept
+
+# Where a row came from
+SOURCE_WEB = "web"  # a real entry
+SOURCE_TEST = "test"  # an entry made in test mode
+
+# Calculations
+ROUNDING_DIGITS = 6  # hides tiny computer errors, such as 5.000000000000001 instead of 5
