@@ -68,12 +68,6 @@ def open_tabs():
     sheet = client.open_by_url(st.secrets["sheet_url"])
     tabs = {tab.title: tab for tab in sheet.worksheets()}
 
-    # Only once, for the change from subjects to courses: keep the old tabs under another name
-    if "subjects" in tabs:
-        for name in ["plans", "reports", "subjects"]:
-            if name in tabs:
-                tabs.pop(name).update_title(f"{name}_old")
-
     for name, columns in TABLES.items():
         if name not in tabs:
             tabs[name] = sheet.add_worksheet(name, rows=100, cols=len(columns))
@@ -191,7 +185,8 @@ def load_notebook_factors():
 
 NO_ANSWER = "The AI can't read the assignment right now. Please try again in a minute."
 
-# What an answer must look like: a list of questions, each with its name, its work and its time
+# What an answer must look like: a list of questions. The AI fills in the fields in this order,
+# so it thinks about the steps of a question before it decides how many minutes it takes.
 AI_ANSWER = {
     "type": "object",
     "properties": {"questions": {"type": "array", "items": {
@@ -199,9 +194,12 @@ AI_ANSWER = {
         "properties": {
             "name": {"type": "string", "description": "The number of the question, such as 2b"},
             "work": {"type": "string", "description": "What to do, in 3 to 8 words"},
-            "minutes": {"type": "number", "description": "The time an average student needs"},
+            "steps": {"type": "string", "description":
+                      "The steps of the student with their minutes, such as: understand it (3 min), "
+                      "find the formula (6 min), calculate (5 min), check it (2 min)"},
+            "minutes": {"type": "number", "description": "The minutes of these steps together"},
         },
-        "required": ["name", "work", "minutes"],
+        "required": ["name", "work", "steps", "minutes"],
     }}},
     "required": ["questions"],
 }
@@ -239,12 +237,12 @@ def first_answer(parts):
 
 @st.cache_data(max_entries=100, show_spinner=False)  # the same assignment gets the same answer
 def read_assignment(pdf, text, about, language):
-    """The questions of an assignment, with their work and the minutes an average student needs.
+    """The questions of an assignment, with the steps and the minutes of an average student.
 
     pdf is the content of a file, or None. text is what the user pasted, or an empty text.
     We save nothing of the assignment. The answer is a list of dictionaries.
     """
-    parts = [{"text": f"{about}\nWrite the work of each question in {language}."}]
+    parts = [{"text": f"{about}\nWrite the work and the steps of each question in {language}."}]
     if pdf is not None:
         content = base64.b64encode(pdf).decode()  # Google wants a file as letters
         parts.append({"inlineData": {"mimeType": "application/pdf", "data": content}})

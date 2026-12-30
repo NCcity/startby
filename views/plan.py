@@ -133,16 +133,21 @@ def show_estimate(plan):
 
 
 def show_questions(questions):
-    """The work and the time of each question, with a bar. The longest question has a full bar."""
+    """The time of each question, with a bar. A tap on a question opens the steps behind it.
+
+    The longest question has a full bar.
+    """
     longest = max(question["minutes"] for question in questions)
     rows = ""
     for question in questions:
         minutes = question["minutes"]
-        rows += (f"<li><b>{html.escape(question['name'])}</b>"
+        rows += (f"<li><details><summary><b>{html.escape(question['name'])}</b>"
                  f"<span>{html.escape(question['work'])}</span>"
                  f"<i>{say('{minutes} min', minutes=round(minutes))}</i>"
-                 f'<progress value="{minutes}" max="{longest}"></progress></li>')
+                 f'<progress value="{minutes}" max="{longest}"></progress></summary>'
+                 f"<p>{html.escape(question['steps'])}</p></details></li>")
     st.subheader(say("Where the time goes"))
+    st.write(say("Tap a question to see its steps."))
     st.html(f'<ul class="questions">{rows}</ul>')
 
 

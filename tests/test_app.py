@@ -9,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import config
@@ -66,13 +67,14 @@ def test_planning_a_task_shows_a_start_date_and_a_code(tabs):
 
 
 def test_the_answer_shows_the_time_of_every_question(tabs, monkeypatch):
-    questions = [{"name": "<2>", "work": "Show that a < b", "minutes": 45.4}]
+    questions = [{"name": "<2>", "work": "Show that a < b", "steps": "try c > a (45 min)",
+                  "minutes": 45.4}]
     monkeypatch.setattr(model, "read_assignment", lambda **assignment: questions)
     app = plan_a_task(open_app())
     html = " ".join(part.proto.body for part in app.get("html"))
-    assert "45 min" in html
+    assert "<i>45 min</i>" in html
     # The text of the AI can't change our page, because < becomes &lt;
-    assert "&lt;2&gt;" in html and "Show that a &lt; b" in html
+    assert "&lt;2&gt;" in html and "Show that a &lt; b" in html and "try c &gt; a" in html
 
 
 def test_a_pdf_works_too(tabs, monkeypatch):
@@ -80,7 +82,7 @@ def test_a_pdf_works_too(tabs, monkeypatch):
 
     def read_assignment(**assignment):
         received.update(assignment)
-        return [{"name": "1", "work": "Find the price", "minutes": 60}]
+        return [{"name": "1", "work": "Find the price", "steps": "", "minutes": 60}]
 
     monkeypatch.setattr(model, "read_assignment", read_assignment)
     app = open_app()
@@ -105,7 +107,7 @@ def test_a_late_start_shows_the_hours_per_day(tabs):
 
 
 def test_a_task_that_does_not_fit(tabs, monkeypatch):
-    questions = [{"name": "1", "work": "Write a book", "minutes": 30 * 60}]
+    questions = [{"name": "1", "work": "Write a book", "steps": "", "minutes": 30 * 60}]
     monkeypatch.setattr(model, "read_assignment", lambda **assignment: questions)
     app = plan_a_task(open_app(), days_until_deadline=2)
     assert app.title[0].value == "This does not fit"
@@ -283,5 +285,8 @@ def test_the_app_loads_our_files_again_after_an_update(monkeypatch, loaded_at, l
         if name in sys.modules:
             monkeypatch.setitem(sys.modules, name, sys.modules[name])  # put it back afterwards
     monkeypatch.setattr(config, "LOADED_AT", loaded_at)
+    forgotten = []
+    monkeypatch.setattr(st.cache_data, "clear", lambda: forgotten.append("answers of the AI"))
     AppTest.from_file("../app.py", default_timeout=10).run()
     assert (sys.modules["model"] is not model) == loads_again
+    assert bool(forgotten) == loads_again

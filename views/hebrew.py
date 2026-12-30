@@ -93,6 +93,7 @@ TEXTS = {
     "Medium": "בינונית",
     "High": "גבוהה",
     "Where the time goes": "לאן הולך הזמן",
+    "Tap a question to see its steps.": "לחיצה על שאלה מראה את השלבים שלה.",
     "{minutes} min": "{minutes} דק׳",
     "Put it in your calendar": "הוסיפו ליומן שלכם",
     "Keep your plan code": "שמרו את קוד התכנון",

@@ -4,6 +4,7 @@ All the numbers here are invented for testing.
 """
 
 import base64
+import json
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -187,12 +188,13 @@ def ask(monkeypatch, post, pdf=None, text="1. Find the price."):
     return read_assignment(pdf=pdf, text=text, about="Problem set, Calculus I", language="English")
 
 
-GOOD_ANSWER = '{"questions": [{"name": "1", "work": "Find the price", "minutes": 25}]}'
+QUESTION = {"name": "1", "work": "Find the price", "steps": "solve it (25 min)", "minutes": 25}
+GOOD_ANSWER = json.dumps({"questions": [QUESTION]})
 
 
 def test_the_ai_gives_every_question_its_own_time(monkeypatch):
     questions = ask(monkeypatch, lambda *args, **options: answer_with(GOOD_ANSWER))
-    assert questions == [{"name": "1", "work": "Find the price", "minutes": 25}]
+    assert questions == [QUESTION]
 
 
 def test_the_ai_gets_the_file_and_the_text(monkeypatch):

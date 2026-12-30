@@ -174,11 +174,23 @@ ul.questions {
 }
 
 .questions li {
+    margin: 0;
+    padding: 0.5rem 0;
+}
+
+.questions summary {
     display: grid;
     grid-template-columns: auto 1fr auto;
     gap: 0.2rem 0.6rem;
-    margin: 0;
-    padding: 0.5rem 0;
+    cursor: pointer;
+}
+
+.questions p {
+    margin: 0.5rem 0 0;
+    padding: 0.6rem 0.8rem;
+    border-radius: 0.8rem;
+    background: #f4eefe;
+    font-size: 0.9rem;
 }
 
 .questions b {
