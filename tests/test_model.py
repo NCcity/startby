@@ -194,18 +194,19 @@ def ask(monkeypatch, post, pdf=None, text="1. Find the price."):
     return read_assignment(pdf=pdf, text=text, about="Problem set, Calculus I", language="English")
 
 
-QUESTION = make_question(solve=25)
+QUESTION = make_question("hard", lecturer_minutes=25)
 GOOD_ANSWER = json.dumps({"questions": [QUESTION]})
 
 
-def test_the_ai_gives_every_question_its_own_time(monkeypatch):
+def test_the_ai_describes_every_question(monkeypatch):
     questions = ask(monkeypatch, lambda *args, **options: answer_with(GOOD_ANSWER))
     assert questions == [QUESTION]
 
 
-def test_we_ask_the_ai_for_the_minutes_of_every_part():
+def test_we_ask_the_ai_for_every_field():
     question = model.AI_ANSWER["properties"]["questions"]["items"]
     assert set(question["required"]) == set(make_question())
+    assert question["properties"]["level"]["enum"] == ["easy", "medium", "hard"]
 
 
 def test_the_ai_gets_the_file_and_the_text(monkeypatch):
@@ -240,7 +241,10 @@ def test_if_every_ai_is_busy_we_get_the_reason(monkeypatch):
     assert error.value.reason == "This model is busy."
 
 
-@pytest.mark.parametrize("answer", ["Hi", "{}", '{"questions": [{"name": "1"}]}'])
+@pytest.mark.parametrize("answer", [
+    "Hi", "{}", '{"questions": [{"name": "1", "level": "easy"}]}',
+    json.dumps({"questions": [make_question("impossible")]}),
+])
 def test_a_strange_answer_of_the_ai_is_an_error(monkeypatch, answer):
     with pytest.raises(model.AIError, match="try again"):
         ask(monkeypatch, lambda *args, **options: answer_with(answer))

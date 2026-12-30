@@ -229,6 +229,14 @@ ul.questions {
     text-align: center;
 }
 
+.questions .easy b {
+    background: #8fe3c6;
+}
+
+.questions .hard b {
+    background: #ffb3d1;
+}
+
 .questions i {
     font-style: normal;
     font-weight: 500;

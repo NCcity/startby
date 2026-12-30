@@ -187,20 +187,26 @@ def test_evidence_levels(report_count, level):
 
 # ---------- The estimate ----------
 
-def test_the_time_of_a_question_is_the_time_of_all_its_parts():
-    question = make_question(look_up=5, solve=12, mistakes=8, write=3)
-    assert controller.question_minutes(question) == 28
-
-
-@pytest.mark.parametrize("minutes, hours", [
-    ([60, 60, 60, 60], 4),
-    ([240], 4),  # one hard question can take as long as four easy ones
-    ([20, 25, 35], 1.3),
-    ([5], 0.5),  # never less than the smallest estimate
-    ([6000, 3000], 100),  # and never more than the largest one
+@pytest.mark.parametrize("level, minutes", [
+    ("easy", {"Reading": 2, "Working it out": 10, "Trial and error": 10, "Writing": 16}),
+    ("medium", {"Reading": 3, "Working it out": 10, "Trial and error": 20, "Writing": 30}),
+    ("hard", {"Reading": 4, "Working it out": 10, "Trial and error": 30, "Writing": 50}),
 ])
-def test_the_estimate_is_the_time_of_all_the_questions(minutes, hours):
-    questions = [make_question(solve=number) for number in minutes]
+def test_the_same_work_takes_longer_if_it_is_harder(level, minutes):
+    question = make_question(level, words_to_read=500, lecturer_minutes=10, words_to_write=84)
+    assert controller.question_parts(question) == minutes
+    assert controller.question_minutes(question) == sum(minutes.values())
+
+
+@pytest.mark.parametrize("lecturer_minutes, hours", [
+    ([30, 30, 30, 30], 4),  # easy questions, so a student needs 2 times as long
+    ([120], 4),  # one long question can take as much time as four short ones
+    ([10, 12, 17], 1.3),
+    ([2], 0.5),  # never less than the smallest estimate
+    ([3000, 1500], 100),  # and never more than the largest one
+])
+def test_the_estimate_is_the_time_of_all_the_questions(lecturer_minutes, hours):
+    questions = [make_question("easy", lecturer_minutes=minutes) for minutes in lecturer_minutes]
     assert controller.total_hours(questions) == hours
 
 

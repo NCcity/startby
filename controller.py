@@ -38,11 +38,33 @@ def finished_tasks(plans, reports, test_mode):
     return tasks
 
 
+def round_up(number):
+    """The next whole number. The first rounding hides tiny computer errors, such as 30.0000001."""
+    return math.ceil(round(number, config.ROUNDING_DIGITS))
+
+
 # ---------- The estimate ----------
 
+def question_parts(question):
+    """The minutes an average student needs for each part of the work on one question.
+
+    The AI told us how much work it is, and how hard. A student who finds it hard is slower.
+    A lecturer makes no mistakes, so what a student needs on top is trial and error.
+    """
+    level = question["level"]
+    lecturer_minutes = question["lecturer_minutes"]
+    parts = {
+        "Reading": question["words_to_read"] / config.READING_SPEED[level],
+        "Working it out": lecturer_minutes,
+        "Trial and error": lecturer_minutes * (config.STUDENT_FACTOR[level] - 1),
+        "Writing": question["words_to_write"] / config.WRITING_SPEED[level],
+    }
+    return {name: round_up(minutes) for name, minutes in parts.items()}
+
+
 def question_minutes(question):
-    """The time for one question: the minutes of all the parts of its work together."""
-    return sum(question[part] for part in config.WORK_PARTS)
+    """The time for one question: all the parts of the work on it together."""
+    return sum(question_parts(question).values())
 
 
 def total_hours(questions):
@@ -124,8 +146,7 @@ def finish_date(deadline):
 
 def work_days(expected, hours_per_day):
     """How many days of work are needed. Part of a day counts as a full day."""
-    days = round(expected / hours_per_day, config.ROUNDING_DIGITS)
-    return math.ceil(days)
+    return round_up(expected / hours_per_day)
 
 
 def start_date(expected, hours_per_day, deadline):

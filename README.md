@@ -1,8 +1,9 @@
 # StartBy
 
 StartBy tells a student how long an assignment will really take, and the latest day to start.
-An AI reads the assignment and gives every question its own time. The app corrects the total using
-anonymous reports from other students, and puts the work days in a calendar.
+An AI looks at every question of the assignment, and the app works out how long an average student
+needs for it. Then the app corrects the total using anonymous reports from other students, and puts
+the work days in a calendar.
 
 Our final project for the course Computational Thinking and Programming.
 
@@ -31,11 +32,17 @@ wake it.
 The code is in `controller.py`, in this order. All the numbers are in `config.py`.
 
 1. **The estimate.** Google's AI gets the assignment, as a PDF or as text. It looks at every
-   question by itself: how an average college student answers it, step by step, and where that
-   student gets stuck. Then it gives each part of this work its minutes: reading and looking
-   things up, working it out, trial and error, and writing and checking. `controller.py` adds up
-   all these minutes. The number of questions or pages does not count, only the work in them. The
-   instructions for the AI are `AI_ROLE` in `config.py`, and the four parts are `WORK_PARTS`.
+   question by itself and describes the work in it: how an average student does it step by step,
+   how hard it is, how many words there are to read and to write, and how long a lecturer would
+   need to work it out. The number of questions or pages does not count, only the work in them.
+   Then `controller.py` turns this work into minutes and adds them up:
+
+   | Part of the work | Easy | Medium | Hard |
+   |---|---|---|---|
+   | Reading | 250 words a minute | 180 | 130 |
+   | Working it out, with trial and error | 2 times as long as a lecturer | 3 times | 4 times |
+   | Writing, with planning and correcting | 5.5 words a minute | 2.8 | 1.7 |
+
 2. **The correction.** Every report has a ratio: the real hours divided by the estimated hours. We
    use the reports of the same task type. First the reports from other courses move the starting
    factor. Then the reports from the same course correct it, so they count the most. With only a
@@ -48,6 +55,18 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    Apple Calendar. The app can't see anybody's own calendar.
 
 If no AI answers, the app says so and keeps what the user typed. It never makes up an estimate.
+
+The numbers in the table come from two universities:
+
+- The reading and writing speeds are from the
+  [Workload Estimator](https://cat.wfu.edu/resources/workload/estimationdetails/) of Wake Forest
+  University. It expects 45 minutes for 250 words of a student's own thoughts, and 1.5 to 2.5 hours
+  if the text has to make an argument. The writing speeds rest on only one study.
+- The comparison with a lecturer is from
+  [Carnegie Mellon University](https://www.cmu.edu/teaching/solveproblem/strat-poorexam/poorexam-03.html).
+  Its advice is about exams: at least double the lecturer's time, and 3 or 4 times for first-year
+  students.
+- Choosing which number belongs to easy, medium and hard was our own decision.
 
 ## What we save
 

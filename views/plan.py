@@ -141,11 +141,12 @@ def show_questions(questions):
     rows = ""
     for question in questions:
         minutes = controller.question_minutes(question)
-        parts = ""
-        for part, name in config.WORK_PARTS.items():
+        parts = f"<span>{say('How hard is it?')}</span><i>{say(question['level'])}</i>"
+        for name, part_minutes in controller.question_parts(question).items():
             parts += (f"<span>{say(name)}</span>"
-                      f"<i>{say('{minutes} min', minutes=question[part])}</i>")
-        rows += (f"<li><details><summary><b>{html.escape(question['name'])}</b>"
+                      f"<i>{say('{minutes} min', minutes=part_minutes)}</i>")
+        rows += (f"<li class=\"{question['level']}\"><details><summary>"
+                 f"<b>{html.escape(question['name'])}</b>"
                  f"<span>{html.escape(question['work'])}</span>"
                  f"<i>{say('{minutes} min', minutes=minutes)}</i>"
                  f'<progress value="{minutes}" max="{longest}"></progress></summary>'

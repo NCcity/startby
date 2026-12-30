@@ -67,13 +67,14 @@ def test_planning_a_task_shows_a_start_date_and_a_code(tabs):
 
 
 def test_the_answer_shows_the_time_of_every_question(tabs, monkeypatch):
-    question = make_question(look_up=5, solve=20, mistakes=12, write=8,
+    question = make_question("medium", words_to_read=900, lecturer_minutes=10, words_to_write=56,
                              name="<2>", work="Show that a < b", steps="Try c > a")
     monkeypatch.setattr(model, "read_assignment", lambda **assignment: [question])
     app = plan_a_task(open_app())
     html = " ".join(part.proto.body for part in app.get("html"))
-    assert "<i>45 min</i>" in html
-    assert "<span>Trial and error</span><i>12 min</i>" in html
+    assert "<i>55 min</i>" in html  # 5 + 10 + 20 + 20
+    assert "<span>Trial and error</span><i>20 min</i>" in html
+    assert "<i>medium</i>" in html
     # The text of the AI can't change our page, because < becomes &lt;
     assert "&lt;2&gt;" in html and "Show that a &lt; b" in html and "Try c &gt; a" in html
 
@@ -83,7 +84,7 @@ def test_a_pdf_works_too(tabs, monkeypatch):
 
     def read_assignment(**assignment):
         received.update(assignment)
-        return [make_question(solve=60)]
+        return [make_question("easy", lecturer_minutes=30)]
 
     monkeypatch.setattr(model, "read_assignment", read_assignment)
     app = open_app()
@@ -108,7 +109,7 @@ def test_a_late_start_shows_the_hours_per_day(tabs):
 
 
 def test_a_task_that_does_not_fit(tabs, monkeypatch):
-    questions = [make_question(solve=30 * 60)]
+    questions = [make_question("easy", lecturer_minutes=15 * 60)]
     monkeypatch.setattr(model, "read_assignment", lambda **assignment: questions)
     app = plan_a_task(open_app(), days_until_deadline=2)
     assert app.title[0].value == "This does not fit"

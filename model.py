@@ -186,15 +186,21 @@ def load_notebook_factors():
 NO_ANSWER = "The AI can't read the assignment right now. Please try again in a minute."
 
 # What we want to know about each question. The AI fills in the fields in this order, so it
-# thinks about the steps of a question before it decides about the minutes.
+# thinks about the steps of a question before it decides how much work it is.
 QUESTION_FIELDS = {
     "name": {"type": "string", "description": "The number of the question, such as 2b"},
     "work": {"type": "string", "description": "What to do, in 3 to 8 words"},
-    "steps": {"type": "string", "description": "How the student answers it, step by step, and "
-              "where the student gets stuck. Without minutes"},
+    "steps": {"type": "string", "description": "How an average student does it, step by step, "
+              "and where the student gets stuck"},
+    "level": {"type": "string", "enum": list(config.STUDENT_FACTOR)},
+    "words_to_read": {"type": "integer", "description": "Words the student reads for it: the "
+                      "question, its texts, and the lecture notes or sources that it needs"},
+    "lecturer_minutes": {"type": "integer", "description": "Minutes a lecturer needs to do it by "
+                         "hand and show every step: calculations, drawings, code, finding data. "
+                         "Not the reading, and not the writing of text"},
+    "words_to_write": {"type": "integer", "description": "Words of text in the answer, such as "
+                       "explanations or an essay. Calculations and code don't count"},
 }
-for part, meaning in config.WORK_PARTS.items():
-    QUESTION_FIELDS[part] = {"type": "integer", "description": f"Minutes for: {meaning}"}
 
 # What an answer must look like: a list of questions with these fields
 AI_ANSWER = {
@@ -228,8 +234,13 @@ def first_answer(request):
     raise AIError(NO_ANSWER, answer["error"]["message"])
 
 
+def is_complete(question):
+    """Did the AI fill in all the fields that we need?"""
+    return set(QUESTION_FIELDS) <= set(question) and question["level"] in config.STUDENT_FACTOR
+
+
 def read_assignment(pdf, text, about, language):
-    """The questions of an assignment, with the steps and the minutes of an average student.
+    """The questions of an assignment, how a student answers them, and how much work each one is.
 
     pdf is the content of a file, or None. text is what the user pasted, or an empty text.
     We save nothing of the assignment. The answer is a list of dictionaries.
@@ -252,7 +263,8 @@ def read_assignment(pdf, text, about, language):
     }
     try:
         questions = json.loads(first_answer(request))["questions"]
-        minutes = sum(question[part] for question in questions for part in config.WORK_PARTS)
+        if not all(is_complete(question) for question in questions):
+            raise ValueError("The AI left out a field")
     except AIError:
         raise
     except Exception as error:
@@ -261,7 +273,7 @@ def read_assignment(pdf, text, about, language):
         # Only the kind of error, because its text could show our key
         raise AIError(NO_ANSWER, type(error).__name__) from error
 
-    if minutes <= 0:
+    if not questions:
         raise AIError("We found no questions in this assignment. Is it the right one?",
                       "The AI found no questions")
     return questions
