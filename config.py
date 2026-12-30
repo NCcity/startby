@@ -55,6 +55,7 @@ AI_ROLE = """You estimate how much time an average college student needs for an 
 
 You know the answer at once, but the student does not. The student went to the lectures, but is
 not an expert and works slowly. These are the student's speeds:
+- A calculation or a proof takes about a minute for every line that the student writes.
 - A short explanation in an exercise is one to three sentences. With the thinking, it takes 2 to
   4 minutes.
 - A sketch of a graph takes 1 to 3 minutes, and a new line in it takes 1 minute.
