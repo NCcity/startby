@@ -11,7 +11,8 @@ Our final project for the course Computational Thinking and Programming.
 |---|---|---|
 | `model.py` | Model | Reads and adds rows in the Google Sheet |
 | `controller.py` | Controller | Corrects the estimate, finds the start date, checks what users type |
-| `views/` | View | The three screens (coming in Phase 3) |
+| `views/` | View | The three screens: `plan.py`, `report.py` and `insights.py`. `common.py` holds the parts they share |
+| `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
 | `tests/` | | Checks for the controller and the model |
 | `docs/` | | The algorithm, our logs and the submission material |
@@ -22,6 +23,15 @@ You need Python 3.11 or newer. In a terminal, in this folder:
 
     python -m pip install -r requirements.txt
     python -m pytest
+    python -m streamlit run app.py
+
+The last line opens the app in your browser. It needs the Google Sheet, so do the steps below first.
+
+## Test mode
+
+Add `?test=1` to the end of the app's link. New rows are then marked `test`, and the results use
+both real and test rows. Without it, only real rows count. This way you can try everything without
+changing the real results.
 
 ## Connect the Google Sheet
 

@@ -12,6 +12,11 @@ MAX_HOURS_PER_DAY = 12  # more than this in one day does not fit
 MEDIUM_EVIDENCE_REPORTS = 5  # from this many reports the evidence is Medium, below it is Low
 HIGH_EVIDENCE_REPORTS = 15  # from this many reports the evidence is High
 
+# The Insights screen
+MIN_INSIGHT_REPORTS = 5  # with fewer reports in total, we don't draw a chart
+ESTIMATE_COLOR = "#8a94a0"  # grey, for what students estimated
+ACTUAL_COLOR = "#0f766e"  # the app's accent colour, for the hours it really took
+
 # What a user may enter
 MIN_ESTIMATED_HOURS = 0.5  # smallest estimate we accept
 MAX_ESTIMATED_HOURS = 100  # largest estimate we accept

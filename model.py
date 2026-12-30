@@ -38,7 +38,7 @@ def current_time():
 
 # ---------- Connecting to the sheet ----------
 
-@st.cache_resource
+@st.cache_resource(show_spinner=False)
 def open_tabs():
     """Connect to the sheet and return its tabs by name.
 
@@ -95,14 +95,14 @@ def to_israel_time(column):
     return pd.to_datetime(column, utc=True, errors="coerce").dt.tz_convert(config.TIMEZONE)
 
 
-@st.cache_data(ttl=config.CACHE_SECONDS)
+@st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
 def load_task_types():
     """The task types a user can choose from."""
     task_types = to_numbers(read_table("task_types"), ["start_factor"])
     return task_types.dropna(subset="start_factor")
 
 
-@st.cache_data(ttl=config.CACHE_SECONDS)
+@st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
 def load_plans():
     """All plans. Skips rows with impossible hours, in case someone edited the sheet by hand."""
     plans = to_numbers(read_table("plans"), ["estimated_hours", "factor_used", "expected_hours",
@@ -113,7 +113,7 @@ def load_plans():
     return plans[possible]
 
 
-@st.cache_data(ttl=config.CACHE_SECONDS)
+@st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
 def load_reports():
     """All reports. Skips rows with impossible hours, like load_plans."""
     reports = to_numbers(read_table("reports"), ["actual_hours"])
@@ -198,3 +198,11 @@ def save_report(plan_code, actual_hours, on_time, source=config.SOURCE_WEB):
         "source": source,
     })
     load_reports.clear()
+
+
+def save_past_task(type_id, estimated_hours, factor_used, expected_hours, actual_hours, on_time,
+                   source=config.SOURCE_WEB):
+    """Save a task that is already done: first its plan, then its report."""
+    plan_code = save_plan(type_id, estimated_hours, factor_used, expected_hours,
+                          is_retro=True, source=source)
+    save_report(plan_code, actual_hours, on_time, source)

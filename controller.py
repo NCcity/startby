@@ -112,11 +112,15 @@ def start_date(expected, hours_per_day, deadline):
     return finish_date(deadline) - timedelta(days=work_days(expected, hours_per_day) - 1)
 
 
+def days_left(deadline, today):
+    """How many work days are left, counting both today and the last work day."""
+    days = (finish_date(deadline) - today).days + 1
+    return max(days, 1)  # a task that is due today still has today
+
+
 def catch_up_hours(expected, deadline, today):
     """Hours per day needed when the start date has already passed."""
-    days_left = (finish_date(deadline) - today).days + 1  # counts today and the last work day
-    days_left = max(days_left, 1)  # a task that is due today still has today
-    return round(expected / days_left, config.ROUNDING_DIGITS)
+    return round(expected / days_left(deadline, today), config.ROUNDING_DIGITS)
 
 
 def recommend(estimated_hours, factor, deadline, hours_per_day, today):
@@ -136,13 +140,32 @@ def recommend(estimated_hours, factor, deadline, hours_per_day, today):
     return {
         "status": status,
         "expected_hours": expected,
+        "work_days": work_days(expected, hours_per_day),
         "start_by": start_by,
+        "days_left": days_left(deadline, today),
         "needed_hours_per_day": needed,
         "fits": fits,
     }
 
 
+# ---------- Insights ----------
+
+def summary_by_type(tasks, task_types):
+    """Average estimated and actual hours, for each task type that has reports."""
+    summary = tasks.groupby("type_id", as_index=False).agg(
+        report_count=("actual_hours", "size"),
+        estimated_hours=("estimated_hours", "mean"),
+        actual_hours=("actual_hours", "mean"),
+    )
+    return summary.merge(task_types[["type_id", "name"]], on="type_id")
+
+
 # ---------- Checking what the user typed ----------
+
+def clean_plan_code(text):
+    """The code as we store it, even if the user typed small letters or spaces."""
+    return text.replace(" ", "").upper()
+
 
 def hours_problem(hours, smallest, largest):
     """A message if the hours are missing or out of range, otherwise None."""
@@ -183,20 +206,25 @@ def validate_plan(type_id, estimated_hours, known_types, is_retro=False,
     return without_empty(problems)
 
 
-def validate_report(plan_code, actual_hours, plan_codes, reported_codes):
-    """Check a report before saving it.
+def validate_report(actual_hours, on_time, is_retro=False,
+                    plan_code=None, plan_codes=(), reported_codes=()):
+    """Check a report before saving it. Returns a dictionary, like validate_plan.
 
     plan_codes are the codes of all plans. reported_codes are the codes that
-    already have a report. Returns a dictionary, like validate_plan.
+    already have a report. A past task (is_retro) has no plan code yet.
     """
     problems = {}
 
-    if plan_code not in plan_codes:
-        problems["plan_code"] = "We can't find this plan code. Check it and try again."
-    elif plan_code in reported_codes:
-        problems["plan_code"] = "This plan already has a report."
+    if not is_retro:
+        if plan_code not in plan_codes:
+            problems["plan_code"] = "We can't find this plan code. Check it and try again."
+        elif plan_code in reported_codes:
+            problems["plan_code"] = "This plan already has a report."
 
     problems["actual_hours"] = hours_problem(
         actual_hours, config.MIN_ACTUAL_HOURS, config.MAX_ACTUAL_HOURS)
+
+    if on_time is None:
+        problems["on_time"] = "Choose Yes or No."
 
     return without_empty(problems)

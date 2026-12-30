@@ -121,10 +121,8 @@ def test_8_test_rows_count_only_in_test_mode():
 
 
 def test_9_second_report_for_the_same_plan_is_rejected():
-    codes = {"AB2CD"}
-    assert controller.validate_report("AB2CD", 3, codes, reported_codes=set()) == {}
-    problems = controller.validate_report("AB2CD", 3, codes, reported_codes=codes)
-    assert list(problems) == ["plan_code"]
+    assert check_report(reported_codes=set()) == []
+    assert check_report(reported_codes={"AB2CD"}) == ["plan_code"]
 
 
 # ---------- More cases ----------
@@ -183,6 +181,14 @@ def test_exactly_12_hours_a_day_still_fits():
     assert result["fits"]
 
 
+def check_report(**changes):
+    """Validate a good report, after changing some of its fields."""
+    report = {"plan_code": "AB2CD", "actual_hours": 3, "on_time": True,
+              "plan_codes": {"AB2CD"}, "reported_codes": set()}
+    report.update(changes)
+    return list(controller.validate_report(**report))
+
+
 def check_plan(**changes):
     """Validate a good plan, after changing some of its fields."""
     plan = {"type_id": "T1", "estimated_hours": 4, "known_types": {"T1", "T2"},
@@ -221,9 +227,36 @@ def test_a_past_task_needs_no_deadline_or_hours_per_day():
     (0.4, False), (0.5, True), (200, True), (201, False), (None, False),
 ])
 def test_actual_hours_limits(actual_hours, is_fine):
-    problems = controller.validate_report("AB2CD", actual_hours, {"AB2CD"}, set())
-    assert (problems == {}) == is_fine
+    assert (check_report(actual_hours=actual_hours) == []) == is_fine
 
 
 def test_unknown_plan_code_is_rejected():
-    assert list(controller.validate_report("ZZZZZ", 3, {"AB2CD"}, set())) == ["plan_code"]
+    assert check_report(plan_code="ZZZZZ") == ["plan_code"]
+
+
+def test_on_time_must_be_answered():
+    assert check_report(on_time=None) == ["on_time"]
+    assert check_report(on_time=False) == []
+
+
+def test_a_past_task_needs_no_plan_code():
+    assert check_report(is_retro=True, plan_code=None) == []
+
+
+def test_a_plan_code_can_be_typed_with_small_letters_and_spaces():
+    assert controller.clean_plan_code(" ab2 cd ") == "AB2CD"
+
+
+def test_days_left_counts_today():
+    assert controller.days_left(JAN_10, today=date(2027, 1, 8)) == 2
+    assert controller.days_left(JAN_10, today=date(2027, 1, 9)) == 1
+    assert controller.days_left(JAN_10, today=JAN_10) == 1
+
+
+def test_summary_by_type():
+    tasks = make_tasks([1.0, 2.0])  # estimates of 2 hours that took 2 and 4 hours
+    task_types = pd.DataFrame({"type_id": ["T1", "T2"], "name": ["Essay", "Problem set"]})
+    summary = controller.summary_by_type(tasks, task_types)
+    assert summary.to_dict("records") == [
+        {"type_id": "T1", "report_count": 2, "estimated_hours": 2.0, "actual_hours": 3.0,
+         "name": "Essay"}]
