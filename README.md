@@ -71,10 +71,18 @@ University. For writing, it has a table from 45 minutes to 5 hours for 250 words
 hour, its number for a student's own thoughts with a little drafting. That table rests on only one
 study.
 
-For short explanations, graphs and calculations we found no such table, so these speeds are our
-own. We compared the estimates of three real exercises with the times that one student gave us, and
-changed the speeds until they were closer. That is not much to go by. The reports of more students
-have to show if the speeds are right. The AI also gives a somewhat different answer every time.
+For short explanations, graphs and exercises that repeat we found no such table, so these speeds are
+our own. We compared the estimates of three real exercises with the times that one student gave us,
+and changed the speeds until they were closer:
+
+| Exercise | The student | Our estimate |
+|---|---|---|
+| Calculus | 3 hours | 3.9 hours |
+| Statistics | 3.5 hours | 2.4 hours |
+| Microeconomics | expected 1.4 hours, and 2 at most | 1.7 hours |
+
+These are the times of one student, so they are not much to go by. The AI also gives a somewhat
+different answer every time. The reports of more students have to show if the speeds are right.
 
 ## What we save
 
