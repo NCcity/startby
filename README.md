@@ -5,6 +5,11 @@ It corrects the student's own estimate using anonymous reports from other studen
 
 Our final project for the course Computational Thinking and Programming.
 
+**The live app:** <https://startby-app.streamlit.app>
+
+If nobody opens the app for 12 hours, it goes to sleep. Click **Yes, get this app back up!** to
+wake it.
+
 ## The files
 
 | File | Part | What it does |
@@ -14,7 +19,7 @@ Our final project for the course Computational Thinking and Programming.
 | `views/` | View | The three screens: `plan.py`, `report.py` and `insights.py`. `common.py` holds the parts they share |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
-| `tests/` | | Checks for the controller and the model |
+| `tests/` | | Checks for the controller, the model and the screens |
 | `docs/` | | The algorithm, our logs and the submission material |
 
 ## Run it on your computer
@@ -77,3 +82,19 @@ the key leaks, delete it in the **Keys** tab and create a new one.
 To check the connection, run this. It should print the five task types:
 
     python -c "import model; print(model.load_task_types())"
+
+## Put the app online
+
+One team member did this once, after connecting the sheet.
+
+1. Open <https://share.streamlit.io>, sign in with GitHub and click **Create app**. When it asks
+   if you already have an app, choose **Yup, I have an app**.
+2. Choose this repository, the branch `main` and the file `app.py`.
+3. Open **Advanced settings**, paste everything from your own `secrets.toml` into **Secrets** and
+   click **Save**. Then start the deployment.
+
+After that, every change we push to `main` reaches the live app by itself.
+
+To restart the app, open it while you are signed in to Streamlit. Click **Manage app** in the
+bottom corner, then the three dots, then **Reboot app**. Nothing is lost, because the entries are
+stored in the Google Sheet and not in the app.
