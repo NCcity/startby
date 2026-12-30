@@ -25,12 +25,13 @@ def forget_old_files():
     files = [*FOLDER.glob("*.py"), *FOLDER.glob("views/*.py")]
     last_change = max(file.stat().st_mtime for file in files)
     if last_change > config.LOADED_AT:
-        for name in ["config", "controller", "model", "views", "views.common", "views.hebrew"]:
+        for name in ["config", "controller", "model", "views", "views.common", "views.hebrew",
+                     "views.memory"]:
             sys.modules.pop(name, None)
 
 
 forget_old_files()
-from views import common
+from views import common, memory
 from views.common import say
 
 state = st.session_state
@@ -44,10 +45,7 @@ if "lang" in st.query_params:
 state.setdefault("test_mode", False)
 state.setdefault("hebrew", False)
 
-# The first task that the user plans starts a calendar.
-if "plan_result" in state:
-    state.setdefault("calendar_code", state.plan_result["plan_code"])
-calendar_address = {"code": state.calendar_code} if "calendar_code" in state else {}
+memory.load()
 
 
 def change_language():
@@ -78,9 +76,8 @@ with st.container(key="top", horizontal=True, vertical_alignment="center"):
 # The menu: a coloured tile for each screen. The tile of the current screen is filled.
 for column, (name, page) in zip(st.columns(4, gap="xsmall", wrap=False), pages.items()):
     look = "on" if page == current_page else "off"
-    extra = calendar_address if name == "calendar" else {}
     with column.container(key=f"menu_{look}_{name}"):
-        st.page_link(page, query_params=common.address(**extra), width="stretch")
+        st.page_link(page, query_params=common.address(), width="stretch")
 
 if state.test_mode:
     st.badge(say("Test mode"), color="gray")

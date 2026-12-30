@@ -70,26 +70,7 @@ def show_task(task, today):
                      query_params=common.address(code=task["plan_code"]))
 
 
-# ---------- Opening a calendar ----------
-
-def open_calendar(plan_code, plans):
-    """Open the calendar that this plan is in."""
-    calendar_code = controller.find_calendar(controller.clean_plan_code(plan_code), plans)
-    if calendar_code is None:
-        st.error(say("We can't find this plan code. Check it and try again."))
-    else:
-        state.calendar_code = calendar_code
-        st.rerun()
-
-
-def ask_for_code(plans):
-    """A field for a plan code from another visit or another device."""
-    with st.form("open_calendar", border=False):
-        st.text_input(say("Do you have a plan code from before? It opens your calendar."),
-                      placeholder=say("For example AB2CD"), key="calendar_plan_code")
-        if st.form_submit_button(say("Open my calendar"), width="stretch", size="large"):
-            open_calendar(state.calendar_plan_code, plans)
-
+# ---------- The screen ----------
 
 common.load_types()
 try:
@@ -99,14 +80,7 @@ except model.SheetError as error:
     st.stop()
 
 common.banner("calendar", say("Your calendar"))
-if "calendar_code" not in state and "code" in st.query_params:
-    open_calendar(st.query_params["code"], plans)
-
-tasks = []
-if "calendar_code" in state:
-    st.query_params["code"] = state.calendar_code  # a bookmark of this page opens this calendar
-    tasks = controller.open_tasks(state.calendar_code, plans, reports)
-
+tasks = controller.open_tasks(common.my_calendars(), plans, reports)
 if tasks:
     today = model.current_time().date()
     with common.card("weeks"):
@@ -120,5 +94,4 @@ else:
         st.page_link("views/plan.py", label=say("Plan a task"), icon="✏️",
                      query_params=common.address())
 
-with common.card("code"):
-    ask_for_code(plans)
+common.ask_for_code(plans)

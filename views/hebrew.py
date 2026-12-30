@@ -29,20 +29,27 @@ TEXTS = {
     "One moment...": "רגע...",
     "{hours} h": "{hours} שע׳",
     "Your answers are still here.": "התשובות שלכם עדיין כאן.",
-    "Your plan code": "קוד התכנון שלכם",
+    "Did you plan a task on another phone or computer? Enter its plan code.":
+        "תכננתם מטלה בטלפון אחר או במחשב אחר? הזינו את קוד התכנון שלה.",
     "For example AB2CD": "לדוגמה AB2CD",
+    "Show my tasks": "הצגת המטלות שלי",
     "What do you study?": "מה אתם לומדים?",
     "All degrees": "כל התארים",
     "Which course is the task for?": "לאיזה קורס המטלה?",
     "Search for the course": "חיפוש קורס",
     "Another course": "קורס אחר",
+    "My courses this semester": "הקורסים שלי בסמסטר הזה",
+    "Which courses do you take now?": "אילו קורסים אתם לומדים עכשיו?",
+    "This phone or computer remembers them. Then you choose a course with one tap.":
+        "הטלפון או המחשב הזה זוכר אותם. אחר כך בוחרים קורס בלחיצה אחת.",
     "What kind of task is it?": "מה סוג המטלה?",
-    "Upload the assignment as a PDF": "העלו את המטלה כקובץ PDF",
+    "Take a picture of every page, or upload the assignment as a PDF":
+        "צלמו כל עמוד של המטלה, או העלו אותה כקובץ PDF",
     "Or paste its text here": "או הדביקו כאן את הטקסט שלה",
-    "Google's AI reads the assignment, and Google may use it to improve its products. "
-    "We don't save it.":
+    "Google's AI reads the assignment, and Google may use it to improve its products, so keep names "
+    "and faces out of the pictures. We don't save it.":
         "הבינה המלאכותית של גוגל קוראת את המטלה, וגוגל עשויה להשתמש בה כדי לשפר את המוצרים שלה. "
-        "אנחנו לא שומרים אותה.",
+        "לכן אל תצלמו שמות או פנים. אנחנו לא שומרים את המטלה.",
     "Reading the assignment, question by question...": "קוראים את המטלה, שאלה אחרי שאלה...",
     "Average student": "סטודנט ממוצע",
     "{task}: {hours} a day": "{task}: {hours} ביום",
@@ -64,6 +71,8 @@ TEXTS = {
         "תנו לנו את המטלה. נבדוק כל שאלה בפני עצמה, ונחשב כמה זמן היא לוקחת לסטודנט ממוצע ומתי "
         "חייבים להתחיל.",
     "When is the deadline?": "מתי צריך להגיש?",
+    "Looking for the deadline in the assignment...": "מחפשים את מועד ההגשה במטלה...",
+    "We found this date in the assignment. Is it right?": "מצאנו את התאריך הזה במטלה. הוא נכון?",
     "How many free hours a day do you have for it?": "כמה שעות פנויות ביום יש לכם בשביל המטלה?",
     "Find my start date": "חישוב תאריך ההתחלה",
 
@@ -101,20 +110,26 @@ TEXTS = {
     "hard": "קשה",
     "Trial and error": "ניסוי וטעייה",
     "Put it in your calendar": "הוסיפו ליומן שלכם",
-    "Keep your plan code": "שמרו את קוד התכנון",
-    "When you finish, enter this code under **Report time** and tell us how long it really took. "
-    "Every report improves the next recommendation.":
-        "כשתסיימו, הזינו את הקוד הזה במסך **דיווח זמן** וספרו לנו כמה זמן זה לקח באמת. "
-        "כל דיווח משפר את ההמלצה הבאה.",
-    "Your task is now in your **Calendar**. This code opens it on any device.":
-        "המטלה נמצאת עכשיו ב**יומן** שלכם. הקוד הזה פותח אותו בכל מכשיר.",
+    "When you finish": "כשתסיימו",
+    "This phone or computer remembers your task. Open **Report time** and tell us how long it "
+    "really took. Every report improves the next recommendation.":
+        "הטלפון או המחשב הזה זוכר את המטלה. פתחו את המסך **דיווח זמן** וספרו לנו כמה זמן זה לקח "
+        "באמת. כל דיווח משפר את ההמלצה הבאה.",
+    "On another phone or computer, this code shows your tasks:":
+        "בטלפון אחר או במחשב אחר, הקוד הזה מציג את המטלות שלכם:",
     "Plan another task": "תכנון מטלה נוספת",
 
     # Report time
     "How long did it really take?": "כמה זמן זה לקח באמת?",
-    "What do you want to report?": "על מה לדווח?",
-    "I have a plan code": "יש לי קוד תכנון",
-    "I already finished a task": "כבר סיימתי מטלה",
+    "Which task did you finish?": "איזו מטלה סיימתם?",
+    "Deadline: {date}": "הגשה: {date}",
+    "You have no open tasks here. Plan a task first. When you finish it, come back and tell us how "
+    "long it took.":
+        "אין לכם כאן מטלות פתוחות. קודם מתכננים מטלה. כשתסיימו אותה, חזרו וספרו לנו כמה זמן היא "
+        "לקחה.",
+    "Tell us about an assignment that you already finished. It takes a minute, and it helps other "
+    "students to start in time.":
+        "ספרו לנו על מטלה שכבר סיימתם. זה לוקח דקה, ועוזר לסטודנטים אחרים להתחיל בזמן.",
     "Before you started, how many hours did you think it would take?":
         "לפני שהתחלתם, כמה שעות חשבתם שזה ייקח?",
     "How many hours did it really take?": "כמה שעות זה לקח באמת?",
@@ -145,9 +160,6 @@ TEXTS = {
     "There are no open tasks here. When you plan a task, its work days and its deadline appear "
     "in this calendar.":
         "אין כאן מטלות פתוחות. כשתתכננו מטלה, ימי העבודה ומועד ההגשה שלה יופיעו ביומן הזה.",
-    "Do you have a plan code from before? It opens your calendar.":
-        "יש לכם קוד תכנון מפעם קודמת? הוא פותח את היומן שלכם.",
-    "Open my calendar": "פתיחת היומן",
 
     # Insights
     "What the reports say": "מה הדיווחים אומרים",
@@ -169,7 +181,9 @@ TEXTS = {
     # Messages next to a field
     "Choose a task type from the list.": "בחרו סוג מטלה מהרשימה.",
     "Choose a course from the list.": "בחרו קורס מהרשימה.",
-    "Upload the assignment, or paste its text.": "העלו את המטלה, או הדביקו את הטקסט שלה.",
+    "Choose a task from the list.": "בחרו מטלה מהרשימה.",
+    "Take a picture of the assignment, upload it, or paste its text.":
+        "צלמו את המטלה, העלו אותה, או הדביקו את הטקסט שלה.",
     f"Enter a number of hours from {config.MIN_ESTIMATED_HOURS} to {config.MAX_ESTIMATED_HOURS}.":
         f"הזינו מספר שעות בין {config.MIN_ESTIMATED_HOURS} ל-{config.MAX_ESTIMATED_HOURS}.",
     f"Enter a number of hours from {config.MIN_ACTUAL_HOURS} to {config.MAX_ACTUAL_HOURS}.":
@@ -187,6 +201,8 @@ TEXTS = {
         "אין לנו כרגע גישה לנתונים. נסו שוב בעוד דקה.",
     "The AI can't read the assignment right now. Please try again in a minute.":
         "הבינה המלאכותית לא יכולה לקרוא את המטלה כרגע. נסו שוב בעוד דקה.",
-    "We found no questions in this assignment. Is it the right one?":
-        "לא מצאנו שאלות במטלה הזאת. האם זאת המטלה הנכונה?",
+    "We found no questions in this assignment. Is it the right one, and easy to read?":
+        "לא מצאנו שאלות במטלה הזאת. האם זאת המטלה הנכונה, וקל לקרוא אותה?",
+    "We can't open one of the pictures. Please take it again.":
+        "אי אפשר לפתוח אחת מהתמונות. צלמו אותה שוב.",
 }

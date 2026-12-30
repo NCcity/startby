@@ -6,15 +6,18 @@ They use a pretend sheet and a pretend AI, so they never touch the real ones.
 import re
 import sys
 from datetime import timedelta
+from io import BytesIO
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from streamlit.testing.v1 import AppTest
 
 import config
 import model
 from pretend_ai import make_question
 from pretend_sheet import BrokenTab
+from views import memory
 
 SAMPLE_PDF = Path(__file__).parent.parent / "docs" / "sample_assignment_en.pdf"
 
@@ -46,6 +49,18 @@ def press_main_button(app):
 
 def all_text(app):
     return " ".join(part.value for part in [*app.title, *app.markdown, *app.error])
+
+
+def picture():
+    """The content of a small picture."""
+    file = BytesIO()
+    Image.new("RGB", (30, 40)).save(file, "JPEG")
+    return file.getvalue()
+
+
+def captions(app):
+    """All the small grey texts on the screen."""
+    return " ".join(caption.value for caption in app.caption)
 
 
 def let_the_ai_fail(monkeypatch):
@@ -80,7 +95,7 @@ def test_the_answer_shows_the_time_of_every_question(tabs, monkeypatch):
     assert "&lt;2&gt;" in html and "Show that a &lt; b" in html
 
 
-def test_a_pdf_works_too(tabs, monkeypatch):
+def test_a_pdf_and_pictures_work_too(tabs, monkeypatch):
     received = {}
 
     def read_assignment(**assignment):
@@ -89,11 +104,45 @@ def test_a_pdf_works_too(tabs, monkeypatch):
 
     monkeypatch.setattr(model, "read_assignment", read_assignment)
     app = open_app()
-    app.file_uploader(key="plan_file").upload("assignment.pdf", SAMPLE_PDF.read_bytes())
+    app.file_uploader(key="plan_files").set_value([
+        ("page 1.jpg", picture(), "image/jpeg"),
+        ("page 2.pdf", SAMPLE_PDF.read_bytes(), "application/pdf")])
     plan_a_task(app, text="")
-    assert received["pdf"] == SAMPLE_PDF.read_bytes()
+    assert [file.name for file in received["files"]] == ["page 1.jpg", "page 2.pdf"]
     assert "Calculus I" in received["about"]
     assert tabs["plans"].records[0]["estimated_hours"] == 1
+
+
+def test_the_deadline_in_the_assignment_is_filled_in(tabs, monkeypatch):
+    deadline = model.current_time().date() + timedelta(days=9)
+    asked = []
+
+    def find_deadline(**assignment):
+        asked.append(assignment)
+        return deadline
+
+    monkeypatch.setattr(model, "find_deadline", find_deadline)
+    app = open_app()
+    app.file_uploader(key="plan_files").upload("page 1.jpg", picture()).run()
+    assert app.date_input(key="plan_deadline").value == deadline
+    assert "We found this date in the assignment" in captions(app)
+
+    # The user corrects it. We don't ask again, and we don't change it back.
+    app.date_input(key="plan_deadline").set_value(deadline + timedelta(days=1)).run()
+    assert app.date_input(key="plan_deadline").value == deadline + timedelta(days=1)
+    assert "We found this date in the assignment" not in captions(app)
+    assert len(asked) == 1
+
+
+def test_without_a_deadline_in_the_assignment_the_user_chooses_it(tabs, monkeypatch):
+    def find_deadline(**assignment):
+        raise model.AIError(model.NO_ANSWER, "This model is busy.")
+
+    monkeypatch.setattr(model, "find_deadline", find_deadline)
+    app = open_app()
+    app.text_area(key="plan_text").input("1. Find the price.").run()
+    assert app.date_input(key="plan_deadline").value is None
+    assert not app.error
 
 
 def test_a_degree_makes_the_list_of_courses_shorter(tabs):
@@ -119,7 +168,7 @@ def test_a_task_that_does_not_fit(tabs, monkeypatch):
 
 @pytest.mark.parametrize("answers, message", [
     ({"days_until_deadline": -1}, "already passed"),
-    ({"text": "  "}, "Upload the assignment, or paste its text"),
+    ({"text": "  "}, "Take a picture of the assignment, upload it, or paste its text"),
 ])
 def test_a_wrong_answer_gets_a_message_and_is_not_saved(tabs, answers, message):
     app = plan_a_task(open_app(), **answers)
@@ -186,24 +235,81 @@ def test_the_hebrew_answer_has_no_english_left(tabs):
     assert not english_words(plan_a_task(open_app(lang="he")))
 
 
+# ---------- What the browser remembers ----------
+
+def test_my_courses_are_one_tap_away(tabs):
+    app = open_app()
+    app.multiselect(key="my_courses").select("E52").run()
+    assert app.pills(key="plan_my_course").options == ["Calculus I", "Another course"]
+    app.pills(key="plan_my_course").select("E52")
+    app.pills(key="plan_type").select("T2")
+    app.text_area(key="plan_text").input("1. Find the price.")
+    app.date_input(key="plan_deadline").set_value(model.current_time().date())
+    app.number_input(key="plan_hours_per_day").set_value(2)
+    press_main_button(app)
+    assert tabs["plans"].records[0]["course_id"] == "E52"
+
+
+def test_another_course_opens_the_search(tabs):
+    app = open_app()
+    app.multiselect(key="my_courses").select("E52").run()
+    assert "plan_course" not in [field.key for field in app.selectbox]
+    app.pills(key="plan_my_course").select("search").run()
+    app = plan_a_task(app)
+    assert tabs["plans"].records[0]["course_id"] == "E52"
+
+
+def test_the_browser_brings_back_what_it_kept(monkeypatch):
+    class Answer:
+        kept = '{"courses": ["E52"], "calendars": ["AB2CD"]}'
+
+    given = []
+    monkeypatch.setattr(memory, "browser", lambda **options: given.append(options) or Answer)
+    app = AppTest.from_file("../app.py", default_timeout=10)
+    app.session_state["memory"] = {"calendars": ["ZZZZZ"]}  # new since this visit started
+    app.run()
+    assert app.session_state["memory"] == {"courses": ["E52"], "calendars": ["ZZZZZ"]}
+    app.run()
+    assert [options["data"]["save"] for options in given] == [
+        None, '{"courses": ["E52"], "calendars": ["ZZZZZ"]}']
+
+
 # ---------- Reporting ----------
 
-def test_reporting_with_a_plan_code(tabs):
-    plan_a_task(open_app())
+def test_reporting_one_of_my_tasks(tabs):
+    app = plan_a_task(open_app()).switch_page("views/report.py").run()
     code = tabs["plans"].records[0]["plan_code"]
-    app = open_app("report")
-    app.text_input(key="report_code").input(code.lower())
+    assert app.radio(key="report_code").value == code  # there is only one task to choose
     app.number_input(key="report_actual").set_value(6)
     app.pills(key="report_on_time").select(True)
-    app = press_main_button(app)
+    app.button[1].click().run()  # Save. The first button changes the language
     assert app.title[0].value == "Saved, thank you"
     assert [metric.value for metric in app.metric] == ["4 h", "6 h"]
     assert tabs["reports"].records[0]["plan_code"] == code
 
+    app.button[-1].click().run()  # report another task
+    assert "You have no open tasks here" in all_text(app)
 
-def test_reporting_a_past_task_saves_a_plan_and_a_report(tabs):
-    app = open_app("report")
-    app.pills(key="report_choice").select("I already finished a task").run()
+
+def test_only_my_own_tasks_can_be_reported(tabs):
+    plan_a_task(open_app())
+    app = open_app("report")  # another person, whose browser remembers nothing
+    assert not app.radio
+    assert "You have no open tasks here" in all_text(app)
+
+
+def test_a_link_in_a_calendar_opens_its_task(tabs):
+    app = plan_a_task(open_app())
+    app = press_main_button(app)  # plan another task
+    plan_a_task(app)
+    first, second = [plan["plan_code"] for plan in tabs["plans"].records]
+    app = open_app("report", code=second)
+    assert len(app.radio(key="report_code").options) == 2
+    assert app.radio(key="report_code").value == second
+
+
+def test_the_link_for_classmates_saves_a_plan_and_a_report(tabs):
+    app = open_app("report", finished="1")
     app.selectbox(key="report_course").select(config.OTHER_COURSE)
     app.pills(key="report_type").select("T4")
     app.text_area(key="report_text").input("Present a company to the class.")
@@ -239,18 +345,21 @@ def test_a_task_can_go_to_google_calendar(tabs, screen):
     assert tabs["plans"].records[0]["plan_code"] in link
 
 
-def test_two_tasks_share_one_calendar_and_its_link_opens_it(tabs):
+def test_a_code_shows_my_tasks_on_another_device_next_to_the_ones_there(tabs):
     app = plan_a_task(open_app())
     app = press_main_button(app)  # plan another task
     plan_a_task(app)
-    first, second = [plan["plan_code"] for plan in tabs["plans"].records]
-    text = all_text(open_app("my_calendar", code=first))
-    assert first in text and second in text
+    other_device = plan_a_task(open_app()).switch_page("views/my_calendar.py").run()
+    first, second, third = [plan["plan_code"] for plan in tabs["plans"].records]
+    assert first not in all_text(other_device)
+    other_device.text_input(key="other_plan_code").input(second.lower())
+    text = all_text(press_main_button(other_device))
+    assert first in text and second in text and third in text
 
 
 def test_an_unknown_code_gets_a_message(tabs):
     app = open_app("my_calendar")
-    app.text_input(key="calendar_plan_code").input("ZZZZZ")
+    app.text_input(key="other_plan_code").input("ZZZZZ")
     assert "We can't find this plan code" in all_text(press_main_button(app))
 
 
@@ -284,7 +393,8 @@ def test_five_reports_show_the_averages(tabs):
 
 @pytest.mark.parametrize("loaded_at, loads_again", [(config.LOADED_AT, False), (0, True)])
 def test_the_app_loads_our_files_again_after_an_update(monkeypatch, loaded_at, loads_again):
-    for name in ["config", "controller", "model", "views", "views.common", "views.hebrew"]:
+    for name in ["config", "controller", "model", "views", "views.common", "views.hebrew",
+                 "views.memory"]:
         if name in sys.modules:
             monkeypatch.setitem(sys.modules, name, sys.modules[name])  # put it back afterwards
     monkeypatch.setattr(config, "LOADED_AT", loaded_at)

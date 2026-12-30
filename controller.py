@@ -197,13 +197,13 @@ def work_period(plan):
     }
 
 
-def open_tasks(calendar_code, plans, reports):
-    """The tasks of one calendar that have no report yet, sorted by deadline.
+def open_tasks(calendar_codes, plans, reports):
+    """The tasks in these calendars that have no report yet, sorted by deadline.
 
     Each task is a dictionary with the fields of its plan, its work period and its number.
     A task keeps its number when another one is finished, so its colour never changes.
     """
-    plans = plans[plans["calendar_code"] == calendar_code]
+    plans = plans[plans["calendar_code"].isin(calendar_codes)]
     plans = plans.dropna(subset=["created_at", "deadline", "start_by"]).sort_values("created_at")
     finished_codes = set(reports["plan_code"])
 
@@ -331,7 +331,7 @@ def validate_plan(plan, known_types, known_courses, today=None):
         problems["type_id"] = "Choose a task type from the list."
 
     if not plan["has_assignment"]:
-        problems["assignment"] = "Upload the assignment, or paste its text."
+        problems["assignment"] = "Take a picture of the assignment, upload it, or paste its text."
 
     if plan["is_retro"]:
         problems["own_hours"] = hours_problem(
@@ -359,7 +359,7 @@ def validate_report(report, plan_codes=None, reported_codes=()):
 
     if plan_codes is not None:
         if report["plan_code"] not in plan_codes:
-            problems["plan_code"] = "We can't find this plan code. Check it and try again."
+            problems["plan_code"] = "Choose a task from the list."
         elif report["plan_code"] in reported_codes:
             problems["plan_code"] = "This plan already has a report."
 

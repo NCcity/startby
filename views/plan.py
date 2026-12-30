@@ -7,7 +7,7 @@ import streamlit as st
 import config
 import controller
 import model
-from views import common
+from views import common, memory
 from views.common import count, say
 
 state = st.session_state
@@ -23,7 +23,7 @@ def save():
         "deadline": state.plan_deadline,
         "hours_per_day": state.plan_hours_per_day,
         "is_retro": False,
-        "calendar_code": state.get("calendar_code"),
+        "calendar_code": next(iter(common.my_calendars()), None),  # None starts a new calendar
     }
     today = plan["created_at"].date()
     state.plan_problems = controller.validate_plan(
@@ -38,6 +38,8 @@ def save():
         # Remember the answer before saving. Then a second click finds it and saves nothing.
         state.plan_result = plan
         plan["plan_code"] = model.save_plan(plan)
+        if not common.my_calendars():
+            memory.remember("calendars", [plan["plan_code"]])
     except (model.AIError, model.SheetError) as error:
         state.pop("plan_result", None)
         state.plan_error = error
@@ -47,7 +49,36 @@ def start_again():
     del state.plan_result
 
 
+def new_assignment():
+    """Runs when the user gives us a file or a text. Then we look for its deadline."""
+    state.look_for_deadline = True
+
+
 # ---------- The form ----------
+
+def fill_in_deadline():
+    """If the assignment is new and names its deadline, fill it in. The user can still change it."""
+    assignment = common.assignment_from_form("plan")
+    if state.get("look_for_deadline") and any(assignment.values()):
+        with st.spinner(say("Looking for the deadline in the assignment...")):
+            try:
+                state.found_deadline = model.find_deadline(
+                    **assignment, today=model.current_time().date())
+            except model.AIError:
+                state.found_deadline = None  # then the user chooses the day
+        if state.found_deadline is not None:
+            state.plan_deadline = state.found_deadline
+    state.look_for_deadline = False
+
+
+def ask_deadline(problems):
+    """The question about the deadline, and a note if we filled it in."""
+    st.date_input(say("When is the deadline?"), value=None, format="DD/MM/YYYY",
+                  key="plan_deadline")
+    if state.plan_deadline is not None and state.plan_deadline == state.get("found_deadline"):
+        st.caption(say("We found this date in the assignment. Is it right?"))
+    common.show_problem(problems, "deadline")
+
 
 def show_form():
     common.load_types()
@@ -57,18 +88,14 @@ def show_form():
     with common.card("form"):
         st.write(say("Give us your assignment. We look at every question by itself, and work out "
                      "how long it takes an average student and when you have to start."))
+        common.give_assignment(problems, "plan", on_change=new_assignment)
+        fill_in_deadline()
         common.choose_course(problems, "plan")
-
-        with st.form("plan", border=False):
-            common.choose_type(problems, "plan")
-            common.give_assignment(problems, "plan")
-            st.date_input(say("When is the deadline?"), value=None, format="DD/MM/YYYY",
-                          key="plan_deadline")
-            common.show_problem(problems, "deadline")
-            common.ask_hours("How many free hours a day do you have for it?",
-                             key="plan_hours_per_day")
-            common.show_problem(problems, "hours_per_day")
-            common.save_button("Find my start date", common.READING, save)
+        common.choose_type(problems, "plan")
+        ask_deadline(problems)
+        common.ask_hours("How many free hours a day do you have for it?", key="plan_hours_per_day")
+        common.show_problem(problems, "hours_per_day")
+        common.save_button("Find my start date", common.READING, save)
 
         if state.get("plan_error"):
             common.show_error(state.plan_error)
@@ -167,11 +194,11 @@ def show_next_steps(plan):
     st.subheader(say("Put it in your calendar"))
     common.calendar_buttons(plan)
 
-    st.subheader(say("Keep your plan code"))
+    st.subheader(say("When you finish"))
+    st.write(say("This phone or computer remembers your task. Open **Report time** and tell us how "
+                 "long it really took. Every report improves the next recommendation."))
+    st.write(say("On another phone or computer, this code shows your tasks:"))
     st.code(plan["plan_code"], language=None)
-    st.write(say("When you finish, enter this code under **Report time** and tell us how long it "
-                 "really took. Every report improves the next recommendation."))
-    st.write(say("Your task is now in your **Calendar**. This code opens it on any device."))
 
 
 if "plan_result" in state:

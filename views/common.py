@@ -8,10 +8,11 @@ import streamlit as st
 import config
 import controller
 import model
-from views import hebrew
+from views import hebrew, memory
 
 PICTURES = Path(__file__).parent.parent / "pictures"
 READING = "Reading the assignment, question by question..."  # while we wait for the AI
+SEARCH = "search"  # the answer to the question about the course if it is not one of my courses
 
 state = st.session_state
 
@@ -123,15 +124,52 @@ def source():
 # ---------- Parts of the forms ----------
 # Every field has a key such as plan_course or report_course, so each screen has its own fields.
 
-def choose_course(problems, key):
-    """The question about the course. The degree only makes the list of courses shorter."""
+def choose_degree(key):
+    """The question about the degree. It only makes a list of courses shorter."""
     degrees = model.load_courses()["degree"].unique()
-    degree = st.selectbox(say("What do you study?"), degrees, index=None, key="degree",
-                          placeholder=say("All degrees"), persist_state="session")
-    names = course_names(degree)
-    st.selectbox(say("Which course is the task for?"), list(names), index=None,
-                 format_func=names.get, key=f"{key}_course", placeholder=say("Search for the course"))
-    show_problem(problems, "course_id")
+    return st.selectbox(say("What do you study?"), degrees, index=None, key=key,
+                        placeholder=say("All degrees"), persist_state="session")
+
+
+def choose_course(problems, key):
+    """The question about the course: a button for each of my courses, or a search in all of them."""
+    question = say("Which course is the task for?")
+    names = course_names()
+    my_courses = [course for course in memory.recall("courses") or [] if course in names]
+
+    with st.container():  # one part of the page, so the list below stays open when it changes
+        choice = SEARCH
+        if my_courses:
+            buttons = {**{course: names[course] for course in my_courses},
+                       SEARCH: say("Another course")}
+            choice = st.pills(question, list(buttons), format_func=buttons.get,
+                              key=f"{key}_my_course", size="large")
+        if choice == SEARCH:
+            names = course_names(choose_degree("degree"))
+            st.selectbox(question, list(names), index=None, format_func=names.get,
+                         key=f"{key}_course", placeholder=say("Search for the course"))
+        show_problem(problems, "course_id")
+
+    with st.expander(say("My courses this semester"), icon="⭐"):
+        choose_my_courses(my_courses)
+
+
+def choose_my_courses(my_courses):
+    """The list of my courses. We remember every change at once."""
+    names = course_names()
+    of_degree = course_names(choose_degree("my_degree"))
+    options = my_courses + [course for course in of_degree if course not in my_courses]
+    state.my_courses = my_courses
+    st.multiselect(say("Which courses do you take now?"), options, format_func=names.get,
+                   key="my_courses", placeholder=say("Search for the course"),
+                   on_change=lambda: memory.remember("courses", state.my_courses))
+    st.caption(say("This phone or computer remembers them. Then you choose a course with one tap."))
+
+
+def chosen_course(key):
+    """The course of a task: one of my courses, or the one from the search."""
+    choice = state.get(f"{key}_my_course", SEARCH)
+    return state.get(f"{key}_course") if choice == SEARCH else choice
 
 
 def choose_type(problems, key):
@@ -142,15 +180,20 @@ def choose_type(problems, key):
     show_problem(problems, "type_id")
 
 
-def give_assignment(problems, key):
-    """The place for the assignment: a file, its text, or both."""
-    st.file_uploader(say("Upload the assignment as a PDF"), type="pdf", key=f"{key}_file",
-                     max_upload_size=config.MAX_FILE_SIZE)
-    st.text_area(say("Or paste its text here"), key=f"{key}_text", height=120,
-                 max_chars=config.MAX_TEXT_LENGTH)
+def give_assignment(problems, key, on_change="rerun"):
+    """The place for the assignment: pictures, a PDF or its text.
+
+    A phone offers its camera here, because we accept pictures. on_change can be a function that
+    runs when the user gives us something new.
+    """
+    st.file_uploader(say("Take a picture of every page, or upload the assignment as a PDF"),
+                     type=config.FILE_TYPES, accept_multiple_files=True, key=f"{key}_files",
+                     max_upload_size=config.MAX_FILE_SIZE, on_change=on_change)
+    st.text_area(say("Or paste its text here"), key=f"{key}_text", height=100,
+                 max_chars=config.MAX_TEXT_LENGTH, on_change=on_change)
     show_problem(problems, "assignment")
     st.caption(say("Google's AI reads the assignment, and Google may use it to improve its "
-                   "products. We don't save it."))
+                   "products, so keep names and faces out of the pictures. We don't save it."))
 
 
 def ask_hours(question, key):
@@ -159,9 +202,9 @@ def ask_hours(question, key):
 
 
 def save_button(label, waiting, save):
-    """The main button of a form. It runs the function save, and then draws the screen again."""
+    """The main button of a screen. It runs the function save, and then draws the screen again."""
     above = st.empty()
-    if st.form_submit_button(say(label), type="primary", width="stretch", size="large"):
+    if st.button(say(label), type="primary", width="stretch", size="large"):
         with above.container(key="waiting"):
             st.image(PICTURES / "reading.svg", width=130)
             scroll_to(".st-key-waiting")
@@ -185,23 +228,26 @@ def show_error(error):
 
 # ---------- A task that the user entered ----------
 
+def assignment_from_form(key):
+    """The files and the text that the user gave us."""
+    return {"files": state[f"{key}_files"], "text": state[f"{key}_text"].strip()}
+
+
 def task_from_form(key):
     """What the user entered about a task, with the field names of the plans table."""
     return {
         "created_at": model.current_time(),
-        "course_id": state[f"{key}_course"],
+        "course_id": chosen_course(key),
         "type_id": state[f"{key}_type"],
-        "has_assignment": state[f"{key}_file"] is not None or state[f"{key}_text"].strip() != "",
+        "has_assignment": any(assignment_from_form(key).values()),
         "source": source(),
     }
 
 
 def add_estimate(plan, key):
     """Ask the AI about the assignment, and fill in the hours and the correction factor."""
-    pdf = state[f"{key}_file"]
     plan["questions"] = model.read_assignment(
-        pdf=pdf.getvalue() if pdf else None,
-        text=state[f"{key}_text"].strip(),
+        **assignment_from_form(key),
         about=f"The assignment is: {task_name(plan)}.",
         language="Hebrew" if state.hebrew else "English",
     )
@@ -210,6 +256,32 @@ def add_estimate(plan, key):
     start_factors = state.task_types.set_index("type_id")["start_factor"]
     plan["factor_used"], plan["report_count"] = controller.correction_factor(
         plan, finished_tasks(), start_factors[plan["type_id"]], model.load_notebook_factors())
+
+
+# ---------- The user's own tasks ----------
+
+def my_calendars():
+    """The codes of the calendars that this phone or computer remembers."""
+    return memory.recall("calendars") or []
+
+
+def open_calendar(plan_code, plans):
+    """Remember the calendar that this plan is in. Then the user sees its tasks too."""
+    calendar_code = controller.find_calendar(controller.clean_plan_code(plan_code), plans)
+    if calendar_code is None:
+        st.error(say("We can't find this plan code. Check it and try again."))
+    elif calendar_code not in my_calendars():
+        memory.remember("calendars", [*my_calendars(), calendar_code])
+        st.rerun()
+
+
+def ask_for_code(plans):
+    """A field for a plan code, for tasks that the user planned on another phone or computer."""
+    with card("code"), st.form("open_calendar", border=False):
+        st.text_input(say("Did you plan a task on another phone or computer? Enter its plan code."),
+                      placeholder=say("For example AB2CD"), key="other_plan_code")
+        if st.form_submit_button(say("Show my tasks"), width="stretch", size="large"):
+            open_calendar(state.other_plan_code, plans)
 
 
 # ---------- The look: style.css uses the keys of these parts ----------

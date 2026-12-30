@@ -4,6 +4,7 @@ All the numbers here are invented for testing.
 """
 
 import base64
+import io
 import json
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -11,11 +12,12 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import pytest
 import requests
+from PIL import Image
 
 import config
 import controller
 import model
-from model import read_assignment  # the real one, because conftest.py replaces model.read_assignment
+from model import find_deadline, read_assignment  # the real ones, before conftest.py replaces them
 from pretend_ai import make_question
 from pretend_sheet import BrokenTab, PretendTab, use_tabs
 
@@ -186,12 +188,36 @@ def forget_the_answers():
     model.first_answer.clear()
 
 
-def ask(monkeypatch, post, pdf=None, text="1. Find the price."):
-    """Read an assignment, but call the function post instead of Google."""
+def use_pretend_google(monkeypatch, post):
+    """Call the function post instead of Google."""
     monkeypatch.setattr(model.st, "secrets", {"gemini_key": "made-up"})
     monkeypatch.setattr(config, "AI_PAUSE_SECONDS", 0)
     monkeypatch.setattr(requests, "post", post)
-    return read_assignment(pdf=pdf, text=text, about="Problem set, Calculus I", language="English")
+
+
+def ask(monkeypatch, post, files=(), text="1. Find the price."):
+    """Read an assignment, but call the function post instead of Google."""
+    use_pretend_google(monkeypatch, post)
+    return read_assignment(files=files, text=text, about="Problem set, Calculus I",
+                           language="English")
+
+
+def upload(name, content):
+    """A file the way Streamlit gives it to us: its content and its name."""
+    file = io.BytesIO(content)
+    file.name = name
+    return file
+
+
+def phone_picture():
+    """A picture from a phone that lies on its side, with a hidden note about the camera."""
+    picture = Image.new("RGB", (4000, 3000), "white")
+    note = picture.getexif()
+    note[274] = 6  # turn it to the right before you show it
+    note[271] = "The name of the phone"
+    file = io.BytesIO()
+    picture.save(file, "JPEG", exif=note)
+    return upload("page.JPG", file.getvalue())
 
 
 QUESTION = make_question(25, level="hard")
@@ -208,18 +234,38 @@ def test_we_ask_the_ai_for_every_field():
     assert set(question["required"]) == set(make_question())
 
 
-def test_the_ai_gets_the_file_and_the_text(monkeypatch):
+def test_the_ai_gets_the_files_and_the_text(monkeypatch):
     sent = {}
 
     def post(address, **options):
         sent.update(options["json"])
         return answer_with(GOOD_ANSWER)
 
-    ask(monkeypatch, post, pdf=b"a PDF", text="1. Find the price.")
-    about, pdf, text = sent["contents"][0]["parts"]
+    ask(monkeypatch, post, [upload("a.pdf", b"a PDF"), phone_picture()], "1. Find the price.")
+    about, pdf, picture, text = sent["contents"][0]["parts"]
     assert "Problem set, Calculus I" in about["text"] and "English" in about["text"]
+    assert pdf["inlineData"]["mimeType"] == "application/pdf"
     assert base64.b64decode(pdf["inlineData"]["data"]) == b"a PDF"
+    assert picture["inlineData"]["mimeType"] == "image/jpeg"
     assert "1. Find the price." in text["text"]
+
+
+def test_a_picture_becomes_upright_and_small_and_loses_its_hidden_notes():
+    picture = Image.open(io.BytesIO(model.small_picture(phone_picture())))
+    assert picture.size == (1500, 2000)
+    assert dict(picture.getexif()) == {}
+
+
+def test_a_broken_picture_gets_its_own_message(monkeypatch):
+    with pytest.raises(model.AIError, match="take it again"):
+        ask(monkeypatch, None, [upload("page.jpg", b"not a picture")])
+
+
+@pytest.mark.parametrize("answer, deadline", [("2027-01-14", date(2027, 1, 14)), ("", None)])
+def test_the_ai_looks_for_the_deadline(monkeypatch, answer, deadline):
+    use_pretend_google(monkeypatch, lambda *args, **options: answer_with(
+        json.dumps({"deadline": answer})))
+    assert find_deadline(files=[], text="Submit by 14/1", today=date(2027, 1, 4)) == deadline
 
 
 def test_if_one_ai_is_busy_we_ask_the_next_one(monkeypatch):

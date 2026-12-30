@@ -245,7 +245,7 @@ def make_calendar_plan(plan_code="AAAAA", created="2027-01-01 10:00", **changes)
 def make_calendar(*plans, reported_codes=()):
     """The open tasks of the calendar AAAAA."""
     reports = pd.DataFrame({"plan_code": list(reported_codes)})
-    return controller.open_tasks("AAAAA", pd.DataFrame(plans), reports)
+    return controller.open_tasks(["AAAAA"], pd.DataFrame(plans), reports)
 
 
 def test_the_work_is_spread_evenly_until_the_last_work_day():

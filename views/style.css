@@ -22,6 +22,11 @@
     overflow: visible;
 }
 
+/* The memory of the browser has nothing to show. */
+.st-key-memory_of_the_browser {
+    display: none;
+}
+
 /* ---------- The name of the app and the menu ---------- */
 
 .st-key-top h3 {
@@ -146,13 +151,40 @@
     color: var(--ink);
 }
 
-/* The names of the courses. A Hebrew name goes from right to left, also on an English screen. */
-[role="option"] > div, .stSelectbox input {
+/* The names of the courses. A Hebrew name goes from right to left, also on an English screen, and
+   a long name loses its end and not its start. */
+[role="option"] > div, .stSelectbox input, .stButtonGroup button p, .stMultiSelect span {
     unicode-bidi: plaintext;
+}
+
+/* Streamlit's own notes, such as Press Enter to apply. They are only in English. */
+[data-testid="InputInstructions"] {
+    display: none;
 }
 
 .stSelectbox input {
     text-align: left;
+}
+
+/* The button for the assignment. Streamlit only writes Upload on it. A phone also offers its
+   camera, so there the button says so. */
+.stFileUploader button p {
+    font-size: 0;
+}
+
+.stFileUploader button p::after {
+    content: "Choose pictures or a PDF";
+    font-size: 0.875rem;
+}
+
+@media (pointer: coarse) {
+    .stFileUploader button p::after {
+        content: "📷 Take a picture or choose a file";
+    }
+
+    .stFileUploader button:has(p) span:has(> [data-testid="stIconMaterial"]) {
+        display: none;
+    }
 }
 
 /* ---------- The numbers and the plan code ---------- */
@@ -163,7 +195,7 @@
     background: #f4eeff;
 }
 
-.stMetric p {
+.stMetric label p {
     font-size: clamp(0.7rem, 3.2vw, 0.9rem);
     white-space: normal;
 }

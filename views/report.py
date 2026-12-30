@@ -1,4 +1,8 @@
-"""VIEW: report how long a task really took."""
+"""VIEW: report how long a task really took.
+
+The user chooses one of the tasks that they planned. The link /report?finished=1 opens another
+form, for classmates who finished a task without a plan in StartBy. The menu never leads there.
+"""
 
 import streamlit as st
 
@@ -9,17 +13,15 @@ from views.common import say
 
 state = st.session_state
 
-WITH_CODE = "I have a plan code"
-PAST_TASK = "I already finished a task"
+PAST_TASK = "finished" in st.query_params
 
 
 # ---------- When the user presses Save ----------
 
-def save_with_code(report):
-    """Check and save a report for a plan that was made in the app."""
+def save_my_task(report):
+    """Check and save a report about a task that the user planned."""
     plans, reports = common.plans_and_reports()
-    report["plan_code"] = controller.clean_plan_code(state.report_code)
-
+    report["plan_code"] = state.report_code
     state.report_problems = controller.validate_report(
         report, set(plans["plan_code"]), set(reports["plan_code"]))
     if state.report_problems:
@@ -31,7 +33,7 @@ def save_with_code(report):
 
 
 def save_past_task(report):
-    """Check and save a task that was finished without a plan in the app."""
+    """Check and save a task that was finished without a plan: first its plan, then its report."""
     plan = {
         **common.task_from_form("report"),
         "own_hours": state.report_own_hours,
@@ -69,10 +71,10 @@ def save():
         "source": common.source(),
     }
     try:
-        if state.report_choice == WITH_CODE:
-            save_with_code(report)
-        else:
+        if PAST_TASK:
             save_past_task(report)
+        else:
+            save_my_task(report)
         state.party = "report_result" in state
     except (model.AIError, model.SheetError) as error:
         state.pop("report_result", None)
@@ -83,55 +85,80 @@ def start_again():
     del state.report_result
 
 
-def forget_problems():
-    state.report_problems = {}
-    state.report_error = None
+# ---------- The two forms ----------
+
+def show_my_tasks():
+    """The form for one of the tasks that the user planned."""
+    try:
+        plans, reports = common.plans_and_reports()
+    except model.SheetError as error:
+        st.error(say(str(error)))
+        st.stop()
+
+    if "code" in st.query_params:  # a link in the user's own calendar brings a plan code with it
+        state.report_code = st.query_params.pop("code")
+        common.open_calendar(state.report_code, plans)
+
+    tasks = controller.open_tasks(common.my_calendars(), plans, reports)
+    if tasks:
+        with common.card("form"):
+            choose_task(tasks)
+            ask_about_time("One moment...")
+    else:
+        with common.card("empty"):
+            st.write(say("You have no open tasks here. Plan a task first. When you finish it, come "
+                         "back and tell us how long it took."))
+            st.page_link("views/plan.py", label=say("Plan a task"), icon="✏️",
+                         query_params=common.address())
+    common.ask_for_code(plans)
 
 
-# ---------- What we show ----------
+def choose_task(tasks):
+    """The list of the open tasks, each with its deadline."""
+    names = {task["plan_code"]: common.task_name(task) for task in tasks}
+    deadlines = [say("Deadline: {date}", date=common.long_date(task["deadline"])) for task in tasks]
+    if state.get("report_code") not in names:
+        state.report_code = tasks[0]["plan_code"] if len(tasks) == 1 else None
+    st.radio(say("Which task did you finish?"), list(names), format_func=names.get,
+             captions=deadlines, key="report_code")
+    common.show_problem(state.get("report_problems", {}), "plan_code")
 
-def show_form():
-    common.load_types()
+
+def show_past_task():
+    """The form for a task that was finished without a plan in StartBy."""
     problems = state.get("report_problems", {})
-    # A link in the calendar brings the plan code with it.
-    state.setdefault("report_code", st.query_params.get("code", ""))
-
-    common.banner("report", say("How long did it really take?"))
     with common.card("form"):
-        st.pills(say("What do you want to report?"), [WITH_CODE, PAST_TASK], default=WITH_CODE,
-                 format_func=say, size="large", required=True, key="report_choice",
-                 persist_state="page", label_visibility="collapsed", on_change=forget_problems)
-        if state.report_choice == PAST_TASK:
-            common.choose_course(problems, "report")
+        st.write(say("Tell us about an assignment that you already finished. It takes a minute, and "
+                     "it helps other students to start in time."))
+        common.give_assignment(problems, "report")
+        common.choose_course(problems, "report")
+        common.choose_type(problems, "report")
+        common.ask_hours("Before you started, how many hours did you think it would take?",
+                         key="report_own_hours")
+        common.show_problem(problems, "own_hours")
+        ask_about_time(common.READING)
 
-        with st.form("report", border=False):
-            if state.report_choice == WITH_CODE:
-                waiting = "One moment..."
-                st.text_input(say("Your plan code"), placeholder=say("For example AB2CD"),
-                              key="report_code")
-                common.show_problem(problems, "plan_code")
-            else:
-                waiting = common.READING
-                common.choose_type(problems, "report")
-                common.give_assignment(problems, "report")
-                common.ask_hours("Before you started, how many hours did you think it would take?",
-                                 key="report_own_hours")
-                common.show_problem(problems, "own_hours")
 
-            common.ask_hours("How many hours did it really take?", key="report_actual")
-            common.show_problem(problems, "actual_hours")
-            answers = {True: say("Yes"), False: say("No")}
-            st.pills(say("Did you submit it on time?"), list(answers), format_func=answers.get,
-                     key="report_on_time", size="large")
-            common.show_problem(problems, "on_time")
-            common.save_button("Save", waiting, save)
+def ask_about_time(waiting):
+    """The end of both forms: how long it took, and the button. waiting is the text meanwhile."""
+    problems = state.get("report_problems", {})
+    common.ask_hours("How many hours did it really take?", key="report_actual")
+    common.show_problem(problems, "actual_hours")
+    answers = {True: say("Yes"), False: say("No")}
+    st.pills(say("Did you submit it on time?"), list(answers), format_func=answers.get,
+             key="report_on_time", size="large")
+    common.show_problem(problems, "on_time")
+    common.save_button("Save", waiting, save)
 
-        if state.get("report_error"):
-            common.show_error(state.report_error)
-        st.caption(say("Reports are anonymous. We don't ask for names, emails or grades."))
+    if state.get("report_error"):
+        common.show_error(state.report_error)
+    st.caption(say("Reports are anonymous. We don't ask for names, emails or grades."))
 
+
+# ---------- After saving ----------
 
 def show_result(result):
+    """The estimate next to the hours that it really took."""
     hours = {"Average student": result["estimated_hours"], "Really took": result["actual_hours"]}
     if result["own_hours"] is not None:
         hours = {"You expected": result["own_hours"], **hours}
@@ -155,4 +182,9 @@ if "report_result" in state:
               on_click=start_again)
     common.scroll_to(".st-key-top")
 else:
-    show_form()
+    common.load_types()
+    common.banner("report", say("How long did it really take?"))
+    if PAST_TASK:
+        show_past_task()
+    else:
+        show_my_tasks()

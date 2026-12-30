@@ -18,7 +18,7 @@ wake it.
 |---|---|---|
 | `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI |
 | `controller.py` | Controller | Adds up and corrects the estimate, finds the start date, fills the calendars, checks what users type |
-| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`. `common.py` holds the parts they share, `hebrew.py` the Hebrew texts and `style.css` the look |
+| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`. `common.py` holds the parts they share, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
 | `pictures/` | View | The drawings of our clock |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
@@ -31,12 +31,13 @@ wake it.
 
 The code is in `controller.py`, in this order. All the numbers are in `config.py`.
 
-1. **The estimate.** Google's AI gets the assignment, as a PDF or as text. It goes through every
-   question by itself, the way an average college student would, and gives each step its minutes:
-   understanding what is asked, reading, looking things up, working it out, writing it down and
-   checking it. Trial and error gets its own minutes: being stuck, trying a wrong way and
-   correcting mistakes. The estimate is the sum of all these minutes. The number of questions or
-   pages does not count, only the work in them. The instructions for the AI are `AI_ROLE` in
+1. **The estimate.** Google's AI gets the assignment, as pictures, a PDF or text. If the assignment
+   names its deadline, the AI fills it in, and the user can correct it. Then it goes through
+   every question by itself, the way an average college student would, and gives each step its
+   minutes: understanding what is asked, reading, looking things up, working it out, writing it
+   down and checking it. Trial and error gets its own minutes: being stuck, trying a wrong way
+   and correcting mistakes. The estimate is the sum of all these minutes. The number of questions
+   or pages does not count, only the work in them. The instructions for the AI are `AI_ROLE` in
    `config.py`.
 2. **The correction.** Every report has a ratio: the real hours divided by the estimated hours. We
    use the reports of the same task type. First the reports from other courses move the starting
@@ -45,9 +46,8 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
 3. **The start date.** The expected hours divided by the free hours a day, rounded up, give the
    work days. We count them back from the deadline and keep one spare day.
 4. **The calendar.** The expected hours are spread evenly over the days from the start date to the
-   last work day. Every plan code opens the calendar that its task is in, so there is no login. One
-   button opens Google Calendar with the work days filled in, and another one makes a file for
-   Apple Calendar. The app can't see anybody's own calendar.
+   last work day. One button opens Google Calendar with the work days filled in, and another one
+   makes a file for Apple Calendar. The app can't see anybody's own calendar.
 
 If no AI answers, the app says so and keeps what the user typed. It never makes up an estimate.
 
@@ -61,13 +61,27 @@ study.
 
 Only numbers and choices from a list: no names, no emails, no grades, and nothing of the
 assignment. The assignment goes to Google's AI, and Google may use it to improve its products. The
-app says so below the text field.
+app says so below the text field. We make every picture smaller before we send it, and leave out
+what a phone hides in it, such as the place.
+
+There is no login. The user's own browser remembers their courses of this semester and the code of
+their tasks. So the courses are one tap away, and the screens **Report time** and **Calendar** show
+the user's own tasks. On another phone or computer, a plan code brings the tasks there. Safari on
+an iPhone may forget them after a week without a visit, and then a plan code helps too.
 
 Anyone who has a plan code can open its calendar. The codes are public in `data/plans.csv`, but a
 calendar shows only task types, courses, dates and hours, and never who made it.
 
 To try the app, use one of our invented assignments:
 [English](docs/sample_assignment_en.pdf) or [Hebrew](docs/sample_assignment_he.pdf).
+
+## The link for classmates
+
+The screen **Report time** is only for tasks that were planned in the app. To collect more reports,
+we send classmates another link: <https://startby-app.streamlit.app/report?finished=1>. There they
+report an assignment that they already finished. The AI reads the assignment and estimates it, and
+the student tells us how long they had expected and how long it really took. These rows have
+`is_retro` in `plans`.
 
 ## The courses
 

@@ -46,12 +46,18 @@
     left: 0;
 }
 
-/* Streamlit has no Hebrew text for the upload button. */
-.stFileUploader button p {
-    font-size: 0;
+/* The list of my courses: some space between the name of a course and its x */
+.stMultiSelect [data-tag] {
+    gap: 0.4rem;
 }
 
+/* The button for the assignment, on a computer and on a phone */
 .stFileUploader button p::after {
-    content: "בחירת קובץ";
-    font-size: 0.875rem;
+    content: "בחירת תמונות או PDF";
+}
+
+@media (pointer: coarse) {
+    .stFileUploader button p::after {
+        content: "📷 צילום או בחירת קובץ";
+    }
 }

@@ -6,6 +6,7 @@ to Google. It does not calculate recommendations.
 """
 
 import base64
+import io
 import json
 import logging
 import random
@@ -18,6 +19,7 @@ import gspread
 import pandas as pd
 import requests
 import streamlit as st
+from PIL import Image, ImageOps
 
 import config
 
@@ -212,6 +214,14 @@ AI_ANSWER = {
     "required": ["questions"],
 }
 
+# The answer when we only ask for the deadline
+DEADLINE_ANSWER = {
+    "type": "object",
+    "properties": {"deadline": {
+        "type": "string", "description": "A day such as 2027-01-10, or an empty text"}},
+    "required": ["deadline"],
+}
+
 
 def ask_gemini(ai_model, request):
     """Send our request to one of Google's AIs. Returns Google's whole answer."""
@@ -233,49 +243,97 @@ def first_answer(request):
     raise AIError(NO_ANSWER, answer["error"]["message"])
 
 
-def is_complete(question):
-    """Did the AI fill in all the fields, with a level that we know?"""
-    return set(QUESTION_FIELDS) <= set(question) and question["level"] in config.LEVELS
+def ask_ai(instructions, thinking, parts, answer_form, read_answer):
+    """Ask the AI about an assignment.
 
-
-def read_assignment(pdf, text, about, language):
-    """The questions of an assignment, with the steps and the minutes of each one.
-
-    pdf is the content of a file, or None. text is what the user pasted, or an empty text.
-    We save nothing of the assignment. The answer is a list of dictionaries.
+    thinking is how long it thinks before it answers. answer_form is what the answer must look
+    like, and read_answer is the function that checks the answer and gives us what we need.
     """
-    parts = [{"text": f"{about}\nWrite the work and the steps of each question in {language}."}]
-    if pdf is not None:
-        content = base64.b64encode(pdf).decode()  # Google wants a file as letters
-        parts.append({"inlineData": {"mimeType": "application/pdf", "data": content}})
-    if text:
-        parts.append({"text": f"<assignment>\n{text}\n</assignment>"})
-
     request = {
-        "systemInstruction": {"parts": [{"text": config.AI_ROLE}]},
+        "systemInstruction": {"parts": [{"text": instructions}]},
         "contents": [{"parts": parts}],
         "generationConfig": {
-            "thinkingConfig": {"thinkingLevel": "MEDIUM"},  # think before you answer
+            "thinkingConfig": {"thinkingLevel": thinking},
             "responseMimeType": "application/json",
-            "responseJsonSchema": AI_ANSWER,
+            "responseJsonSchema": answer_form,
         },
     }
     try:
-        questions = json.loads(first_answer(request))["questions"]
-        if not all(is_complete(question) for question in questions):
-            raise ValueError("The AI left out a field")
+        return read_answer(json.loads(first_answer(request)))
     except AIError:
         raise
     except Exception as error:
-        logging.exception("The AI gave no estimate")
+        logging.exception("The AI gave no useful answer")
         first_answer.clear(request)  # forget a broken answer, so the next try asks again
         # Only the kind of error, because its text could show our key
         raise AIError(NO_ANSWER, type(error).__name__) from error
 
+
+def small_picture(file):
+    """A picture as a new JPEG: the right way up, and not larger than the AI needs.
+
+    The new JPEG also leaves out what a phone hides in a picture, such as the place.
+    """
+    try:
+        picture = Image.open(file)
+        picture.thumbnail((config.PICTURE_SIZE, config.PICTURE_SIZE))  # keeps the proportions
+        picture = ImageOps.exif_transpose(picture).convert("RGB")
+    except Exception as error:
+        raise AIError("We can't open one of the pictures. Please take it again.",
+                      type(error).__name__) from error
+    jpeg = io.BytesIO()
+    picture.save(jpeg, "JPEG")
+    return jpeg.getvalue()
+
+
+def assignment_parts(files, text):
+    """The assignment the way Google wants it: the content of a file as letters, then the text."""
+    parts = []
+    for file in files:
+        if file.name.lower().endswith(".pdf"):
+            file_type, content = "application/pdf", file.getvalue()
+        else:
+            file_type, content = "image/jpeg", small_picture(file)
+        letters = base64.b64encode(content).decode()
+        parts.append({"inlineData": {"mimeType": file_type, "data": letters}})
+    if text:
+        parts.append({"text": f"<assignment>\n{text}\n</assignment>"})
+    return parts
+
+
+def read_questions(answer):
+    """The questions in the AI's answer. Every question needs all its fields and a known level."""
+    for question in answer["questions"]:
+        if not set(QUESTION_FIELDS) <= set(question) or question["level"] not in config.LEVELS:
+            raise ValueError("The AI left out a field")
+    return answer["questions"]
+
+
+def read_deadline(answer):
+    """The date in the AI's answer, or None if it found none."""
+    return date.fromisoformat(answer["deadline"]) if answer["deadline"] else None
+
+
+def read_assignment(files, text, about, language):
+    """The questions of an assignment, with the steps and the minutes of each one.
+
+    files are the pictures and PDFs of the user, and text is what the user pasted. Both can be
+    empty. We save nothing of the assignment. The answer is a list of dictionaries.
+    """
+    task = {"text": f"{about}\nWrite the work and the steps of each question in {language}."}
+    questions = ask_ai(config.AI_ROLE, "MEDIUM", [task, *assignment_parts(files, text)],
+                       AI_ANSWER, read_questions)
     if not questions:
-        raise AIError("We found no questions in this assignment. Is it the right one?",
-                      "The AI found no questions")
+        raise AIError("We found no questions in this assignment. Is it the right one, and easy "
+                      "to read?", "The AI found no questions")
     return questions
+
+
+def find_deadline(files, text, today):
+    """The last day to submit the assignment, or None if the assignment does not name it."""
+    day = {"text": f"Today is {today:%A}, {today}."}
+    return ask_ai(config.DEADLINE_ROLE, "LOW", [day, *assignment_parts(files, text)],
+                  DEADLINE_ANSWER, read_deadline)
 
 
 # ---------- Adding rows ----------
