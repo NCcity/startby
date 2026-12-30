@@ -163,7 +163,8 @@ Without this step the app estimates a PDF by counting alone, and doesn't show th
 3. Add the key to `secrets.toml` and to the app's Secrets box, as in
    `.streamlit/secrets.toml.example`. Keep it secret, like the other key.
 
-The free tier has a daily limit. After it, the app goes on with our counting alone.
+The free tier has a daily limit. After it, the app goes on with our counting alone. If the AI
+doesn't answer in test mode, the result also shows Google's reason.
 
 ## Put the app online
 

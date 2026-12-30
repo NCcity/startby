@@ -161,16 +161,18 @@ def test_a_file_that_is_not_a_pdf_has_no_pages():
 # ---------- Asking the AI ----------
 
 class PretendAnswer:
-    """What Google sends back. It has only the parts that the model reads."""
+    """What Google sends back. It has only the part that the model reads."""
 
-    def __init__(self, text):
-        self.text = text
-
-    def raise_for_status(self):
-        pass
+    def __init__(self, content):
+        self.content = content
 
     def json(self):
-        return {"candidates": [{"content": {"parts": [{"text": self.text}]}}]}
+        return self.content
+
+
+def estimate_in(text):
+    """What Google sends back if the AI writes this text."""
+    return PretendAnswer({"candidates": [{"content": {"parts": [{"text": text}]}}]})
 
 
 def ask_for_estimate(monkeypatch, post):
@@ -183,18 +185,26 @@ def ask_for_estimate(monkeypatch, post):
 
 def test_the_answer_of_the_ai_is_a_number_of_hours(monkeypatch):
     def post(*args, **options):
-        return PretendAnswer('{"hours": 6.5}')
-    assert ask_for_estimate(monkeypatch, post) == 6.5
+        return estimate_in('{"hours": 6.5}')
+    assert ask_for_estimate(monkeypatch, post) == (6.5, None)
 
 
 @pytest.mark.parametrize("answer", ['{"hours": 0}', '{"hours": 5000}', '{"hours": "soon"}', "Hi"])
 def test_a_strange_answer_of_the_ai_is_ignored(monkeypatch, answer):
     def post(*args, **options):
-        return PretendAnswer(answer)
-    assert ask_for_estimate(monkeypatch, post) is None
+        return estimate_in(answer)
+    hours, problem = ask_for_estimate(monkeypatch, post)
+    assert hours is None
+    assert problem
 
 
-def test_no_answer_from_the_ai_is_fine(monkeypatch):
+def test_if_google_refuses_we_get_its_reason(monkeypatch):
     def post(*args, **options):
-        raise requests.ConnectionError("no internet")
-    assert ask_for_estimate(monkeypatch, post) is None
+        return PretendAnswer({"error": {"code": 429, "message": "You used all of today's quota."}})
+    assert ask_for_estimate(monkeypatch, post) == (None, "You used all of today's quota.")
+
+
+def test_no_answer_from_the_ai_is_fine_and_never_shows_our_key(monkeypatch):
+    def post(*args, headers, **options):
+        raise requests.ConnectionError(f"no internet, headers {headers}")
+    assert ask_for_estimate(monkeypatch, post) == (None, "ConnectionError")

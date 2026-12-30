@@ -52,9 +52,9 @@ def add_pdf_estimate(plan):
     plan["counted_hours"] = controller.hours_from_counting(
         plan["type_id"], plan["question_count"], plan["page_count"])
     plan["ask_ai"] = state.get("plan_ask_ai", False) and state.plan_pdf["has_text"]
-    plan["ai_hours"] = None
+    plan["ai_hours"], plan["ai_problem"] = None, None
     if plan["ask_ai"]:
-        plan["ai_hours"] = model.ai_estimate(
+        plan["ai_hours"], plan["ai_problem"] = model.ai_estimate(
             state.plan_pdf["text"], common.type_names()[plan["type_id"]],
             common.subject_names()[plan["subject_id"]], plan["question_count"])
     plan["estimated_hours"] = controller.pdf_estimate(plan["counted_hours"], plan["ai_hours"])
@@ -193,6 +193,8 @@ def show_pdf_estimate(plan):
                      hours=count(plan["ai_hours"], "hour")))
     elif plan["ask_ai"]:
         st.write(say("The AI did not answer, so we used only our counting."))
+        if state.test_mode:
+            st.code(plan["ai_problem"], language=None, wrap_lines=True)  # the reason, for our team
 
 
 def show_reasons(plan):

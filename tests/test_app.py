@@ -108,18 +108,27 @@ def test_a_plan_from_a_pdf_without_the_ai(tabs):
     assert plan["ai_hours"] == ""
 
 
-@pytest.mark.parametrize("ai_hours, message", [
-    (9, "The AI expects about 9 hours"),
-    (None, "The AI did not answer"),
-])
-def test_a_plan_from_a_pdf_with_the_ai(tabs, monkeypatch, ai_hours, message):
+def plan_with_the_ai(monkeypatch, answer, **link):
+    """Make a plan from the sample PDF. The pretend AI gives this answer."""
     monkeypatch.setattr(model, "ai_is_ready", lambda: True)
-    monkeypatch.setattr(model, "ai_estimate", lambda *question: ai_hours)
-    app = upload(open_app(), SAMPLE_PDF.read_bytes())
+    monkeypatch.setattr(model, "ai_estimate", lambda *question: answer)
+    app = upload(open_app(**link), SAMPLE_PDF.read_bytes())
     fill_in_plan(app)
-    app = press_main_button(app)
-    assert message in all_text(app)
-    assert tabs["plans"].records[0]["ai_hours"] == (ai_hours or "")
+    return press_main_button(app)
+
+
+def test_a_plan_from_a_pdf_with_the_ai(tabs, monkeypatch):
+    app = plan_with_the_ai(monkeypatch, (9, None))
+    assert "The AI expects about 9 hours" in all_text(app)
+    assert tabs["plans"].records[0]["ai_hours"] == 9
+
+
+@pytest.mark.parametrize("link, shows_reason", [({}, False), ({"test": "1"}, True)])
+def test_only_test_mode_shows_why_the_ai_did_not_answer(tabs, monkeypatch, link, shows_reason):
+    app = plan_with_the_ai(monkeypatch, (None, "No quota left"), **link)
+    assert "The AI did not answer" in all_text(app)
+    assert ("No quota left" in [code.value for code in app.code]) == shows_reason
+    assert tabs["plans"].records[0]["ai_hours"] == ""
 
 
 def test_a_file_that_is_not_a_pdf_gets_a_message(tabs):

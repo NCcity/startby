@@ -42,6 +42,10 @@ class SheetError(Exception):
     """We could not use the Google Sheet. The text is a message for the user."""
 
 
+class AIError(Exception):
+    """Google refused our question to the AI. The text is Google's own reason."""
+
+
 def current_time():
     """The time in Israel now, without fractions of a second."""
     return datetime.now(ZoneInfo(config.TIMEZONE)).replace(microsecond=0)
@@ -205,7 +209,7 @@ def ask_gemini(question):
     address = "https://generativelanguage.googleapis.com/v1beta/models/"
     response = requests.post(
         f"{address}{config.AI_MODEL}:generateContent",
-        headers={"x-goog-api-key": st.secrets["gemini_key"]},
+        headers={"x-goog-api-key": st.secrets["gemini_key"].strip()},
         json={
             "systemInstruction": {"parts": [{"text": config.AI_ROLE}]},
             "contents": [{"parts": [{"text": question}]}],
@@ -221,26 +225,34 @@ def ask_gemini(question):
         },
         timeout=config.AI_WAIT_SECONDS,
     )
-    response.raise_for_status()
-    answer = response.json()["candidates"][0]["content"]["parts"][0]["text"]
-    return float(json.loads(answer)["hours"])
+    answer = response.json()
+    if "error" in answer:
+        raise AIError(answer["error"]["message"])
+    text = answer["candidates"][0]["content"]["parts"][0]["text"]
+    return float(json.loads(text)["hours"])
 
 
 def ai_estimate(text, type_name, subject_name, question_count):
-    """How many hours the AI expects for an assignment, or None if we didn't get an answer.
+    """How many hours the AI expects for an assignment.
 
     The AI can fail for many reasons, such as a daily limit. Then the app goes on without it.
+    Returns two values: the hours, and the problem. One of them is always None.
     """
     question = (f"Task type: {type_name}\nSubject: {subject_name}\n"
                 f"Number of questions to solve: {question_count}\n"
                 f"<assignment>\n{text[:config.AI_MAX_TEXT]}\n</assignment>")
     try:
         hours = ask_gemini(question)
-    except Exception:
+    except AIError as error:
+        logging.exception("Google refused our question to the AI")
+        return None, str(error)
+    except Exception as error:
         logging.exception("The AI did not answer")
-        return None
-    possible = config.MIN_ESTIMATED_HOURS <= hours <= config.MAX_ESTIMATED_HOURS
-    return hours if possible else None
+        return None, type(error).__name__  # only its name, because its text could show our key
+
+    if config.MIN_ESTIMATED_HOURS <= hours <= config.MAX_ESTIMATED_HOURS:
+        return hours, None
+    return None, f"The AI answered {hours} hours"
 
 
 # ---------- Adding rows ----------
