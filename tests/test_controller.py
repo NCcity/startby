@@ -205,7 +205,11 @@ def test_the_estimate_is_the_time_of_all_the_questions(minutes, hours):
     assert controller.total_hours(questions) == hours
 
 
-# ---------- Free hours from the user's own calendar ----------
+# ---------- Free time in the user's own calendar ----------
+
+# From a Monday to a Wednesday
+JAN_4, JAN_5, JAN_6 = date(2027, 1, 4), date(2027, 1, 5), date(2027, 1, 6)
+
 
 def israel_time(text):
     """A time such as 2027-01-04 10:00, in Israel."""
@@ -230,39 +234,55 @@ JAN_4_MORNING = israel_time("2027-01-04 07:00")
     ([make_event("2027-01-02 12:00", "2027-01-06 12:00")], 0),
 ])
 def test_the_free_time_on_one_day(events, free_hours):
-    tomorrow = date(2027, 1, 5)  # the deadline, so today is the only work day
-    assert controller.free_hours_a_day(events, tomorrow, JAN_4_MORNING) == free_hours
+    # The deadline is tomorrow, so today is the only work day
+    assert controller.free_hours_by_day(events, JAN_5, JAN_4_MORNING) == {JAN_4: free_hours}
 
 
 def test_an_event_in_another_time_zone_takes_the_right_hours():
     utc = ZoneInfo("UTC")
     event = (datetime(2027, 1, 4, 5, tzinfo=utc), datetime(2027, 1, 4, 7, tzinfo=utc))
     # In Israel it goes from 7:00 to 9:00, so it takes one hour after 8:00
-    assert controller.free_hours_a_day([event], date(2027, 1, 5), JAN_4_MORNING) == 13
+    assert controller.free_hours_by_day([event], JAN_5, JAN_4_MORNING) == {JAN_4: 13}
 
 
-def test_the_free_time_is_an_average_until_the_last_work_day():
-    events = [make_event("2027-01-06 09:00", "2027-01-06 17:00"),
-              make_event("2027-01-08 09:00", "2027-01-08 17:00")]  # after the last work day
-    # From January 4 to January 7 there are 4 days with 14 hours, and 8 of these hours are busy
-    assert controller.free_hours_a_day(events, date(2027, 1, 8), JAN_4_MORNING) == (4 * 14 - 8) / 4
+def test_every_day_until_the_last_work_day_has_its_own_free_time():
+    lectures = make_event("2027-01-05 09:00", "2027-01-05 17:00")
+    assert controller.free_hours_by_day([lectures], date(2027, 1, 7), JAN_4_MORNING) == {
+        JAN_4: 14, JAN_5: 6, JAN_6: 14}
 
 
 def test_only_the_time_that_is_still_to_come_is_free():
     evening = israel_time("2027-01-04 20:10")
-    assert controller.free_hours_a_day([], date(2027, 1, 5), evening) == 1.5
-    assert controller.free_hours_a_day([], date(2027, 1, 6), evening) == (1.5 + 14) / 2
+    assert controller.free_hours_by_day([], JAN_6, evening) == {JAN_4: 1.5, JAN_5: 14}
 
 
-def test_a_far_deadline_uses_only_the_days_that_we_read():
-    last_day = JAN_4_MORNING + timedelta(days=config.LOOK_AHEAD_DAYS)
-    assert controller.free_hours_a_day([(JAN_4_MORNING, last_day)], date(2028, 1, 1),
-                                       JAN_4_MORNING) == 0
-
-
-@pytest.mark.parametrize("free_hours, hours", [(14, 3), (10, 2), (7, 1.5), (0, 0.5)])
+@pytest.mark.parametrize("free_hours, hours", [([14], 3), ([14, 6], 2), ([7], 1.5), ([0, 0], 0.5)])
 def test_a_part_of_the_free_time_is_for_one_task(free_hours, hours):
-    assert controller.hours_for_one_task(free_hours) == hours
+    assert controller.hours_for_one_task(dict(enumerate(free_hours))) == hours
+
+
+FREE_MONDAY = {JAN_4: 14, JAN_5: 1.5, JAN_6: 5.5}  # and a busy Tuesday. The average is 7 hours
+
+
+@pytest.mark.parametrize("knows_calendar, hours_by_day", [
+    (True, {JAN_4: 4, JAN_5: 0, JAN_6: 1.5}),  # 2 hours a day are 2/7 of the free time
+    (False, {JAN_4: 2, JAN_5: 1.5, JAN_6: 2}),  # every day the same, if it has the time
+])
+def test_a_free_day_takes_more_work_only_if_we_know_the_calendar(knows_calendar, hours_by_day):
+    assert controller.share_out(2, FREE_MONDAY, knows_calendar) == hours_by_day
+
+
+@pytest.mark.parametrize("knows_calendar", [True, False])
+@pytest.mark.parametrize("hours_per_day, free, hours", [
+    (1.5, [14, 14], [1.5, 1.5]),
+    (0.5, [14, 14], [0.5, 0.5]),  # this user wants to work for less than SHORTEST_WORK
+    (10, [8, 2], [8, 2]),  # never more than the free time
+    (2, [0, 0], [0, 0]),
+])
+def test_a_day_never_takes_more_than_its_free_time(knows_calendar, hours_per_day, free, hours):
+    free_hours = dict(zip([JAN_4, JAN_5], free))
+    hours_by_day = controller.share_out(hours_per_day, free_hours, knows_calendar)
+    assert list(hours_by_day.values()) == hours
 
 
 # ---------- The recommendation ----------
@@ -287,6 +307,26 @@ def test_exactly_12_hours_a_day_still_fits():
     assert result["fits"]
 
 
+@pytest.mark.parametrize("expected, hours, start_by", [
+    (1.5, [4, 0, 1.5], JAN_6),
+    (1.6, [4, 0, 1.5], JAN_4),  # Tuesday takes no work, so Monday has to
+    (5.5, [4, 0, 1.5], JAN_4),
+    (9, [4, 0, 1.5], JAN_4),  # it is not enough, so start as early as possible
+    (9, [0, 4, 1.5], JAN_5),
+    (9, [0, 0, 0], JAN_4),
+])
+def test_counting_back_over_days_with_different_hours(expected, hours, start_by):
+    hours_by_day = dict(zip([JAN_4, JAN_5, JAN_6], hours))
+    assert controller.start_date_in_calendar(expected, hours_by_day) == start_by
+
+
+def test_the_start_date_depends_on_the_free_time_of_every_day():
+    task = {"estimated_hours": 2, "factor": 1.0, "deadline": date(2027, 1, 7), "hours_per_day": 2,
+            "today": JAN_4}
+    assert controller.recommend(**task)["start_by"] == JAN_6
+    assert controller.recommend(**task, free_hours=FREE_MONDAY)["start_by"] == JAN_4
+
+
 def test_days_left_counts_today():
     assert controller.days_left(JAN_10, today=date(2027, 1, 8)) == 2
     assert controller.days_left(JAN_10, today=date(2027, 1, 9)) == 1
@@ -296,36 +336,20 @@ def test_days_left_counts_today():
 # ---------- The calendar ----------
 
 def make_calendar_plan(plan_code="AAAAA", created="2027-01-01 10:00", **changes):
-    """A task of 5.6 hours, for January 6 to 9. It is in the calendar AAAAA."""
+    """A task of 5.6 hours at 1.5 hours a day, for January 6 to 9. It is in the calendar AAAAA."""
     plan = {"plan_code": plan_code, "calendar_code": "AAAAA", "expected_hours": 5.6,
-            "created_at": pd.Timestamp(created, tz="Asia/Jerusalem"),
+            "created_at": pd.Timestamp(created, tz="Asia/Jerusalem"), "hours_per_day": 1.5,
             "start_by": date(2027, 1, 6), "deadline": JAN_10}
     return {**plan, **changes}
 
 
 def make_calendar(*plans, reported_codes=()):
-    """The open tasks of the calendar AAAAA."""
+    """The open tasks of the calendar AAAAA, with their time slots."""
     reports = pd.DataFrame({"plan_code": list(reported_codes)})
-    return controller.open_tasks(["AAAAA"], pd.DataFrame(plans), reports)
-
-
-def test_the_work_is_spread_evenly_until_the_last_work_day():
-    task = make_calendar(make_calendar_plan())[0]
-    assert task["first_day"] == date(2027, 1, 6)
-    assert task["last_day"] == date(2027, 1, 9)
-    assert task["hours_each_day"] == pytest.approx(1.4)
-
-
-def test_after_a_late_start_the_work_begins_on_the_day_of_planning():
-    task = make_calendar(make_calendar_plan(created="2027-01-08 22:00"))[0]
-    assert task["first_day"] == date(2027, 1, 8)
-    assert task["hours_each_day"] == pytest.approx(2.8)
-
-
-def test_a_task_planned_on_its_deadline_gets_that_day():
-    task = make_calendar(make_calendar_plan(created="2027-01-10 09:00"))[0]
-    assert task["first_day"] == task["last_day"] == JAN_10
-    assert task["hours_each_day"] == pytest.approx(5.6)
+    tasks = controller.open_tasks(["AAAAA"], pd.DataFrame(plans), reports)
+    for task in tasks:
+        task["slots"] = controller.time_slots(task, [], knows_calendar=False)
+    return tasks
 
 
 def test_a_finished_task_leaves_the_calendar_and_the_others_keep_their_number():
@@ -352,9 +376,11 @@ def test_every_plan_code_opens_its_calendar():
 def test_a_day_shows_its_work_total_and_deadlines():
     tasks = make_calendar(make_calendar_plan("AAAAA"),
                           make_calendar_plan("BBBBB", deadline=date(2027, 1, 8)))
-    # BBBBB has its 5.6 hours on January 6 and 7, so 2.8 a day. AAAAA has 1.4 a day.
+    # BBBBB has 5.6 hours for January 6 and 7, so 3 on both days. AAAAA has 1.5 a day.
     day = controller.calendar_day(tasks, date(2027, 1, 7))
-    assert day["total"] == pytest.approx(4.2)
+    assert [(task["plan_code"], hours) for task, hours in day["work"]] == [
+        ("BBBBB", 3), ("AAAAA", 1.5)]
+    assert day["total"] == 4.5
     assert day["due"] == []
     day = controller.calendar_day(tasks, date(2027, 1, 8))
     assert [task["plan_code"] for task in day["due"]] == ["BBBBB"]
@@ -374,27 +400,127 @@ def test_a_far_deadline_does_not_make_the_calendar_too_long():
     assert len(weeks) == config.CALENDAR_WEEKS
 
 
+# ---------- Time slots for the work ----------
+
+def show_slots(task, events=(), knows_calendar=False):
+    """The time slots of a task, such as 04/01 17:00 to 18:30."""
+    return [f"{start:%d/%m %H:%M} to {end:%H:%M}"
+            for start, end in controller.time_slots(task, list(events), knows_calendar)]
+
+
+@pytest.mark.parametrize("hours, events, slots", [
+    (1.5, [], ["17:00 to 18:30"]),
+    (1.5, [("10:00", "17:00"), ("18:30", "20:00")], ["17:00 to 18:30"]),  # just fits in between
+    (2, [("16:00", "18:15")], ["18:30 to 20:30"]),  # later is closer to 17:00
+    (2, [("17:30", "21:00")], ["15:30 to 17:30"]),  # earlier is closer
+    (3, [("08:00", "15:00"), ("17:00", "18:00")], ["18:00 to 21:00"]),
+    (4, [("08:00", "15:00"), ("18:00", "19:00")], ["15:00 to 18:00", "19:00 to 20:00"]),  # split
+    (5, [("08:00", "14:00"), ("15:00", "18:00")], ["14:00 to 15:00", "18:00 to 22:00"]),
+    (2, [("08:00", "21:00")], ["21:00 to 22:00"]),  # there is only one free hour
+    (2, [("08:00", "22:00")], []),
+])
+def test_the_work_gets_the_free_time_closest_to_the_afternoon(hours, events, slots):
+    task = make_calendar_plan(created="2027-01-04 07:00", expected_hours=hours,
+                              start_by=JAN_4, deadline=JAN_5)
+    events = [make_event(f"2027-01-04 {start}", f"2027-01-04 {end}") for start, end in events]
+    assert show_slots(task, events) == [f"04/01 {slot}" for slot in slots]
+
+
+def test_every_work_day_gets_the_users_hours_and_the_last_day_the_rest():
+    assert show_slots(make_calendar_plan(expected_hours=4.8)) == [
+        "06/01 17:00 to 18:30", "07/01 17:00 to 18:30", "08/01 17:00 to 18:30",
+        "09/01 17:00 to 17:30"]
+
+
+def test_the_hours_stay_the_same_next_to_another_task():
+    other_task = make_event("2027-01-07 17:00", "2027-01-07 18:30")
+    assert show_slots(make_calendar_plan(expected_hours=4.5, start_by=date(2027, 1, 7)),
+                      [other_task]) == [
+        "07/01 15:30 to 17:00", "08/01 17:00 to 18:30", "09/01 17:00 to 18:30"]
+
+
+def test_after_a_late_start_the_days_that_are_left_take_more_work():
+    # 5.6 hours, in half hours, and only two hours are left today
+    assert show_slots(make_calendar_plan(created="2027-01-08 20:00")) == [
+        "08/01 20:00 to 22:00", "09/01 17:00 to 21:00"]
+
+
+def test_nobody_works_more_than_12_hours_on_one_day():
+    task = make_calendar_plan(created="2027-01-10 07:00", expected_hours=20)
+    assert show_slots(task) == ["10/01 10:00 to 22:00"]
+
+
+def test_a_task_planned_on_its_deadline_gets_that_day():
+    assert show_slots(make_calendar_plan(created="2027-01-10 09:00")) == ["10/01 16:00 to 22:00"]
+
+
+BUSY_TUESDAY = [make_event("2027-01-05 08:00", "2027-01-05 20:30"),
+                make_event("2027-01-06 08:00", "2027-01-06 16:30")]
+
+
+@pytest.mark.parametrize("hours, slots", [
+    (2, ["04/01 17:00 to 19:00"]),
+    (5, ["04/01 17:00 to 21:00", "06/01 17:00 to 18:00"]),
+    # With more work, every day takes more, and in the end Tuesday too
+    (9, ["04/01 15:00 to 22:00", "06/01 17:00 to 19:00"]),
+    (15, ["04/01 11:00 to 22:00", "05/01 20:30 to 21:30", "06/01 17:00 to 20:00"]),
+])
+def test_a_free_monday_gets_the_most_work_and_a_busy_tuesday_the_least(hours, slots):
+    task = make_calendar_plan(created="2027-01-04 07:00", expected_hours=hours, hours_per_day=2,
+                              start_by=JAN_4, deadline=date(2027, 1, 7))
+    assert show_slots(task, BUSY_TUESDAY, knows_calendar=True) == slots
+
+
+def test_a_time_slot_is_never_in_the_past():
+    task = make_calendar_plan(created="2027-01-04 18:10", expected_hours=1,
+                              start_by=JAN_4, deadline=JAN_5)
+    assert show_slots(task) == ["04/01 18:30 to 19:30"]
+
+
+@pytest.mark.parametrize("free_until, fits", [("14:00", True), ("13:30", False)])
+def test_we_notice_if_the_work_does_not_fit_into_the_free_time(free_until, fits):
+    task = make_calendar_plan(created="2027-01-10 07:00")  # 5.6 hours, all today
+    busy = make_event(f"2027-01-10 {free_until}", "2027-01-10 22:00")
+    task["slots"] = controller.time_slots(task, [busy], knows_calendar=False)
+    assert controller.has_time_for_all(task) == fits
+
+
+def test_a_time_slot_that_is_over_leaves_the_list():
+    assert controller.slots_to_come([SLOT, NEXT_SLOT], israel_time("2027-01-06 18:00")) == [
+        SLOT, NEXT_SLOT]
+    assert controller.slots_to_come([SLOT, NEXT_SLOT], israel_time("2027-01-06 18:30")) == [
+        NEXT_SLOT]
+
+
 # ---------- Google Calendar and Apple Calendar ----------
 
-def test_the_google_calendar_link_has_the_work_days_filled_in():
-    link = controller.google_calendar_link(make_calendar_plan(), "Math & more", "Code: AAAAA")
+SLOT = make_event("2027-01-06 17:00", "2027-01-06 18:30")
+NEXT_SLOT = make_event("2027-01-07 19:00", "2027-01-07 20:30")
+
+
+def test_the_google_calendar_link_has_the_time_filled_in():
+    link = controller.google_calendar_link(SLOT, "Math & more", "Code: AAAAA")
     address, _, values = link.partition("?")
     assert address == "https://calendar.google.com/calendar/render"
     assert parse_qs(values) == {
         "action": ["TEMPLATE"],
         "text": ["Math & more"],
         "details": ["Code: AAAAA"],
-        "dates": ["20270106/20270110"],  # from January 6 to 9, and January 10 is free again
+        "dates": ["20270106T170000/20270106T183000"],
+        "ctz": ["Asia/Jerusalem"],
     }
 
 
-def test_the_calendar_file_has_the_same_event():
-    file = controller.calendar_file(make_calendar_plan(), "Problem set, Math", "One\nTwo")
+def test_the_calendar_file_has_an_event_for_every_time_slot():
+    file = controller.calendar_file(make_calendar_plan(), [SLOT, NEXT_SLOT], "Problem set, Math",
+                                    "One\nTwo")
     lines = file.split("\r\n")
     assert lines[0] == "BEGIN:VCALENDAR" and lines[-2:] == ["END:VCALENDAR", ""]
+    assert lines.count("BEGIN:VEVENT") == lines.count("END:VEVENT") == 2
     assert "DTSTAMP:20270101T080000Z" in lines  # 10:00 in Israel is 8:00 in world time
-    assert "DTSTART;VALUE=DATE:20270106" in lines
-    assert "DTEND;VALUE=DATE:20270110" in lines
+    assert "DTSTART:20270106T150000Z" in lines and "DTEND:20270106T163000Z" in lines
+    assert "DTSTART:20270107T170000Z" in lines and "DTEND:20270107T183000Z" in lines
+    assert len({line for line in lines if line.startswith("UID:")}) == 2
     assert r"SUMMARY:Problem set\, Math" in lines
     assert r"DESCRIPTION:One\nTwo" in lines
 

@@ -17,7 +17,7 @@ wake it.
 | File | Part | What it does |
 |---|---|---|
 | `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI, reads a connected calendar |
-| `controller.py` | Controller | Adds up and corrects the estimate, counts free hours, finds the start date, fills the calendars, checks what users type |
+| `controller.py` | Controller | Adds up and corrects the estimate, counts free hours, finds the start date and the time slots, fills the calendars, checks what users type |
 | `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`. `common.py` holds the parts they share, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
 | `pictures/` | View | The drawings of our clock |
 | `app.py` | | Starts the app and handles the navigation |
@@ -43,24 +43,38 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    use the reports of the same task type. First the reports from other courses move the starting
    factor. Then the reports from the same course correct it, so they count the most. With only a
    few reports the factor changes slowly.
-3. **The start date.** The expected hours divided by the free hours a day, rounded up, give the
-   work days. We count them back from the deadline and keep one spare day. The user types the free
-   hours, or connects a calendar. Then the app looks at every day until the deadline, from 8:00 to
-   22:00, leaves out each half hour that has an event, and counts 20% of the rest for this task.
-   The 20% is our own choice. In a normal week it gives about 2 hours a day. In an
-   [American survey](https://nsse.indiana.edu/research/annual-results/2022/access/s1.fig2.html),
-   students studied about 15 hours a week for all their courses together.
-4. **The calendar.** The expected hours are spread evenly over the days from the start date to the
-   last work day. One button opens Google Calendar with the work days filled in, and another one
-   makes a file for Apple Calendar.
+3. **The start date.** The user types how many hours a day they have for the task. The expected
+   hours divided by these hours, rounded up, give the work days. We count them back from the
+   deadline and keep one spare day.
+4. **A connected calendar.** If the user connects a calendar, every day gets its own hours. The app
+   looks at every day until the deadline, from 8:00 to 22:00, and counts the half hours without an
+   event. It suggests 20% of the average free time a day for this task, and the user can change
+   it. A day with twice as much free time then gets twice as much work. We round down to half
+   hours, and a busy day with time for less than one hour of work gets none. For the start date we
+   count back from the last work day until the hours are enough.
+5. **The time slots.** Every work day gets a time slot, as long as the hours of that day. The app
+   looks for the free time that is closest to 17:00, between the user's events and their other
+   tasks, and splits the hours if no free time is long enough. If the deadline is too close, it
+   looks for more hours a day, up to 12. A link to Google Calendar can hold only one event, so
+   every time slot has its own button. For Apple Calendar one file holds them all.
+
+The 20%, the hours of the day and 17:00 are our own choices. In a normal week, 20% gives about 2
+hours a day. In an
+[American survey](https://nsse.indiana.edu/research/annual-results/2022/access/s1.fig2.html),
+students studied about 15 hours a week for all their courses together.
 
 If no AI answers, the app says so and keeps what the user typed. It never makes up an estimate.
 
-We tell the AI how fast an average student reads and writes. These speeds come from the
+We tell the AI how fast an average student works. The speeds for reading and writing come from the
 [Workload Estimator](https://cat.wfu.edu/resources/workload/estimationdetails/) of Wake Forest
 University. For writing, it has a table from 45 minutes to 5 hours for 250 words, and we chose one
 hour, its number for a student's own thoughts with a little drafting. That table rests on only one
 study.
+
+For short explanations, graphs and calculations we found no such table, so these speeds are our
+own. We compared the estimates of three real exercises with the times that one student gave us, and
+changed the speeds until they were closer. That is not much to go by. The reports of more students
+have to show if the speeds are right. The AI also gives a somewhat different answer every time.
 
 ## What we save
 
@@ -69,10 +83,15 @@ assignment. The assignment goes to Google's AI, and Google may use it to improve
 app says so below the text field. We make every picture smaller before we send it, and leave out
 what a phone hides in it, such as the place.
 
-There is no login. The user's own browser remembers their courses of this semester and the code of
-their tasks. So the courses are one tap away, and the screens **Report time** and **Calendar** show
-the user's own tasks. On another phone or computer, a plan code brings the tasks there. Safari on
-an iPhone may forget them after a week without a visit, and then a plan code helps too.
+There is no login. The user's own browser remembers their courses of this semester, the code of
+their tasks and the time slots. So the courses are one tap away, and the screens **Report time** and
+**Calendar** show the user's own tasks. On another phone or computer, a plan code brings the tasks
+there, and the app looks for new time slots. Safari on an iPhone may forget them after a week
+without a visit, and then a plan code helps too.
+
+The user can delete a task on the screen **Calendar**. The app only ever adds rows to the sheet, so
+the task's row stays in `plans`, and its code goes to the tab `deleted`. To bring a task back,
+delete its row in that tab. A deleted task never has a report, so it doesn't change the results.
 
 To connect a calendar, the user pastes its private link, which Google Calendar and Apple Calendar
 offer in their settings. Whoever has this link can see the whole calendar, so it stays in the
@@ -218,8 +237,9 @@ To check the connection, run this. It should print the five task types:
    `.streamlit/secrets.toml.example`. Keep it secret, like the other key.
 
 The free tier has a limit for each minute and each day, and sometimes Google is overloaded. Then the
-app asks the next AI in the list `AI_MODELS` in `config.py`. If none of them answers, test mode also
-shows Google's reason.
+app asks the next AI in the list `AI_MODELS` in `config.py`. The app's log says which AIs did not
+answer, and why. To see it, open the app while you are signed in to Streamlit and click **Manage
+app** in the bottom corner. If none of them answers, test mode shows the reason too.
 
 ## Put the app online
 

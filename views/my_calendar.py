@@ -8,7 +8,7 @@ import config
 import controller
 import model
 from views import common
-from views.common import count, number, say
+from views.common import number, say
 
 state = st.session_state
 
@@ -31,7 +31,7 @@ def day_cell(day, today):
     """One day of the calendar, as a cell of an HTML table."""
     look = "today" if day["date"] == today else "past" if day["date"] < today else "later"
     parts = [f'<div class="date">{day["date"].day}</div>']
-    parts += [label(task, number(task["hours_each_day"]), "work") for task in day["work"]]
+    parts += [label(task, number(hours), "work") for task, hours in day["work"]]
     if len(day["work"]) > 1:
         parts.append(f'<div class="total">= {number(day["total"])}</div>')
     parts += [label(task, say("due"), "due") for task in day["due"]]
@@ -49,25 +49,39 @@ def show_weeks(weeks, today):
 # ---------- The list of tasks ----------
 
 def show_task(task, today):
-    """The details of one task, and a link to report it."""
-    hours = count(task["hours_each_day"], "hour")
-    first_day, last_day = common.long_date(task["first_day"]), common.long_date(task["last_day"])
-
+    """The details of one task, its time slots, and a link to report it."""
     with common.card(task["plan_code"]):
         st.html(label(task, html.escape(common.task_name(task)), "task"))
         if task["deadline"] < today:
             st.write(say("The deadline has passed. If you finished, please report your time."))
-        elif task["first_day"] == task["last_day"]:
-            st.write(say("Work {hours} on {day}.", hours=hours, day=first_day))
-        else:
-            st.write(say("Work {hours} a day, from {first_day} to {last_day}.",
-                         hours=hours, first_day=first_day, last_day=last_day))
         st.write(say("Deadline: {date}. Plan code: {code}",
                      date=common.long_date(task["deadline"]), code=task["plan_code"]))
-        if task["deadline"] >= today:
-            common.calendar_buttons(task)
-        st.page_link("views/report.py", label=say("Report time"), icon="⏱️",
-                     query_params=common.address(code=task["plan_code"]))
+        common.warn_if_it_does_not_fit(task)
+        slots = controller.slots_to_come(task["slots"], model.current_time())
+        if slots:
+            with st.expander(say("Put it in your calendar"), icon="📅"):
+                common.slot_buttons(task, slots)
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.page_link("views/report.py", label=say("Report time"), icon="⏱️",
+                         query_params=common.address(code=task["plan_code"]))
+            delete_button(task["plan_code"])
+
+
+def delete_button(plan_code):
+    """A button that asks once more, and then deletes the task."""
+    with st.popover(say("Delete"), icon="🗑️"):
+        st.write(say("Delete this task? You can't get it back. If you added its times to Google "
+                     "Calendar or Apple Calendar, delete them there too."))
+        if st.button(say("Yes, delete it"), key=f"delete_{plan_code}", width="stretch"):
+            try:
+                model.delete_plan(plan_code)
+            except model.SheetError as error:
+                st.error(say(str(error)))
+            else:
+                common.forget_slots(plan_code)
+                if state.get("plan_result", {}).get("plan_code") == plan_code:
+                    del state.plan_result  # so the screen Plan a task doesn't show it any more
+                st.rerun()
 
 
 # ---------- The screen ----------
@@ -80,7 +94,7 @@ except model.SheetError as error:
     st.stop()
 
 common.banner("calendar", say("Your calendar"))
-tasks = controller.open_tasks(common.my_calendars(), plans, reports)
+tasks = common.my_tasks(plans, reports)
 if tasks:
     today = model.current_time().date()
     with common.card("weeks"):

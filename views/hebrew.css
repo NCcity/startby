@@ -1,6 +1,6 @@
 /* Hebrew goes from right to left. Streamlit is made for left to right, so we turn some parts. */
 
-.stMainBlockContainer {
+.stMainBlockContainer, [data-testid="stPopoverBody"] {
     direction: rtl;
 }
 

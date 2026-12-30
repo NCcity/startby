@@ -1,6 +1,6 @@
 """MODEL: the data of StartBy.
 
-Reads and adds rows in a private Google Sheet with three tabs, reads the list of
+Reads and adds rows in a private Google Sheet with four tabs, reads the list of
 courses, asks Google's AI about an assignment, and reads the user's own calendar.
 This is the only file that talks to Google and Apple. It does not calculate
 recommendations.
@@ -27,9 +27,9 @@ from PIL import Image, ImageOps
 
 import config
 
-# The three tables in the sheet and their fields. Each table is one tab.
+# The four tables in the sheet and their fields. Each table is one tab.
 # plans.type_id refers to task_types, plans.course_id refers to the courses in
-# data/courses.csv, and reports.plan_code refers to plans.
+# data/courses.csv, and reports.plan_code and deleted.plan_code refer to plans.
 # Add new fields only at the end of a list.
 TABLES = {
     "task_types": ["type_id", "name", "start_factor"],
@@ -37,6 +37,7 @@ TABLES = {
               "factor_used", "expected_hours", "deadline", "hours_per_day", "start_by",
               "is_retro", "own_hours", "source", "calendar_code"],
     "reports": ["report_id", "submitted_at", "plan_code", "actual_hours", "on_time", "source"],
+    "deleted": ["plan_code", "deleted_at"],  # the plans that a user deleted
 }
 
 # The rows we write ourselves when a tab is new
@@ -157,7 +158,10 @@ def load_courses():
 
 @st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
 def load_plans():
-    """All plans. Skips rows with impossible hours, in case someone edited the sheet by hand."""
+    """All plans that nobody deleted.
+
+    Skips rows with impossible hours, in case someone edited the sheet by hand.
+    """
     plans = to_numbers(read_table("plans"), ["estimated_hours", "factor_used", "expected_hours",
                                              "hours_per_day", "own_hours"])
     plans = to_dates(plans, ["deadline", "start_by"])
@@ -169,7 +173,8 @@ def load_plans():
 
     possible = plans["estimated_hours"].between(config.MIN_ESTIMATED_HOURS,
                                                 config.MAX_ESTIMATED_HOURS)
-    return plans[possible]
+    is_deleted = plans["plan_code"].isin(read_table("deleted")["plan_code"])
+    return plans[possible & ~is_deleted]
 
 
 @st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
@@ -450,6 +455,12 @@ def save_plan(plan):
     append_row("plans", {**plan, "plan_code": plan_code})
     load_plans.clear()  # so the next read includes the new row
     return plan_code
+
+
+def delete_plan(plan_code):
+    """Delete a plan. Its row stays, because rows never change, but a new row says it is gone."""
+    append_row("deleted", {"plan_code": plan_code, "deleted_at": current_time()})
+    load_plans.clear()
 
 
 def save_report(report):

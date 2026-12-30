@@ -326,14 +326,14 @@ LINK = "https://calendar.google.com/calendar/ical/me/private-123/basic.ics"
 
 @pytest.fixture
 def own_calendar(monkeypatch):
-    """It is the morning of January 4, and the user's calendar has a shift of 7 hours that day."""
+    """It is the morning of January 4, and the user has a shift from 12:00 to 19:00 that day."""
     def time(hour):
         return datetime(2027, 1, 4, hour, tzinfo=ZoneInfo("Asia/Jerusalem"))
 
     def busy_times(link):
         if link != LINK:
             raise model.CalendarError(model.NO_CALENDAR)
-        return [(time(9), time(16))]
+        return [(time(12), time(19))]
 
     monkeypatch.setattr(model, "current_time", lambda: time(7))
     monkeypatch.setattr(model, "busy_times", busy_times)
@@ -351,11 +351,12 @@ def test_a_connected_calendar_fills_in_the_free_hours(tabs, own_calendar):
 
     app.date_input(key="plan_deadline").set_value(date(2027, 1, 5)).run()
     assert app.number_input(key="plan_hours_per_day").value == 1.5  # 20% of the 7 free hours
-    assert "about 7 hours of free time a day" in captions(app)
+    assert "your calendar has 7 hours of free time" in captions(app)
 
     # With another deadline there is another average: 7 hours on January 4, and 14 on January 5
     app.date_input(key="plan_deadline").set_value(date(2027, 1, 6)).run()
     assert app.number_input(key="plan_hours_per_day").value == 2
+    assert "14 hours on the freest day and 7 hours on the busiest one" in captions(app)
 
 
 def test_connecting_replaces_the_number_but_later_the_users_own_number_stays(tabs, own_calendar):
@@ -409,6 +410,7 @@ def test_reporting_one_of_my_tasks(tabs):
 
     app.button[-1].click().run()  # report another task
     assert "You have no open tasks here" in all_text(app)
+    assert app.session_state["memory"]["slots"] == {}  # so its time is free again
 
 
 def test_only_my_own_tasks_can_be_reported(tabs):
@@ -455,14 +457,77 @@ def test_a_planned_task_is_in_the_calendar(tabs):
     assert tabs["plans"].records[0]["plan_code"] in all_text(app)
 
 
+def time_buttons(app):
+    """The texts of the buttons with the time slots, without the day."""
+    return [button.proto.label.split(", ")[-1] for button in app.get("link_button")]
+
+
 @pytest.mark.parametrize("screen", ["plan", "my_calendar"])
-def test_a_task_can_go_to_google_calendar(tabs, screen):
-    app = plan_a_task(open_app())
+def test_every_work_day_can_go_to_google_calendar(tabs, screen):
+    app = plan_a_task(open_app())  # 4 hours at 1.5 hours a day
     app.switch_page(f"views/{screen}.py").run()
+    assert time_buttons(app) == ["17:00 to 18:30", "17:00 to 18:30", "17:00 to 18:00"]
     link = app.get("link_button")[0].proto.url
     assert link.startswith("https://calendar.google.com/calendar/render?action=TEMPLATE")
-    assert "Calculus+I" in link
+    assert "Calculus+I" in link and "T170000" in link
     assert tabs["plans"].records[0]["plan_code"] in link
+
+
+def test_the_work_goes_into_the_free_time_of_a_connected_calendar(tabs, own_calendar, monkeypatch):
+    app = connect_calendar(open_app())
+    app = plan_a_task(app, days_until_deadline=2, hours_per_day=2)
+    assert "These times are free in your calendar" in all_text(app)
+    times = ["19:00 to 20:30", "17:00 to 19:30"]  # after the shift, and more on the free day
+    assert time_buttons(app) == times
+
+    # The times that the user already put in their calendar stay the same
+    monkeypatch.setattr(model, "busy_times", lambda link: [])
+    app.switch_page("views/my_calendar.py").run()
+    assert time_buttons(app) == times
+
+
+def test_a_free_day_at_the_end_moves_the_start_date(tabs, own_calendar):
+    app = connect_calendar(open_app())
+    app = plan_a_task(app, days_until_deadline=2, hours_per_day=3)
+    # 4 hours at 3 hours a day are two days of work, but the second day is free enough for them all
+    assert app.title[0].value == "Start by Tuesday, January 5"
+    assert time_buttons(app) == ["17:00 to 21:00"]
+
+
+def test_two_tasks_get_different_times(tabs):
+    app = plan_a_task(open_app())
+    app = press_main_button(app)  # plan another task
+    app = plan_a_task(app)
+    assert time_buttons(app) == ["15:30 to 17:00", "15:30 to 17:00", "16:00 to 17:00"]
+
+
+def test_a_long_task_shows_only_its_first_times(tabs, monkeypatch):
+    monkeypatch.setattr(config, "SLOTS_SHOWN", 2)
+    app = plan_a_task(open_app())
+    assert len(time_buttons(app)) == 2
+    assert "Later, the next times appear" in captions(app)
+
+
+def test_a_deleted_task_is_gone_and_its_time_is_free_again(tabs):
+    app = plan_a_task(open_app())
+    plan_code = tabs["plans"].records[0]["plan_code"]
+    app.switch_page("views/my_calendar.py").run()
+    assert plan_code in all_text(app) and plan_code in app.session_state["memory"]["slots"]
+    press(app, "Yes, delete it")
+    assert "There are no open tasks here" in all_text(app)
+    assert app.session_state["memory"]["slots"] == {}
+    assert tabs["deleted"].records[0]["plan_code"] == plan_code
+    app.switch_page("views/plan.py").run()
+    assert app.title[0].value == "When do you have to start?"  # and not the answer about this task
+
+
+def test_if_deleting_fails_the_task_stays(tabs, monkeypatch):
+    app = plan_a_task(open_app())
+    app.switch_page("views/my_calendar.py").run()
+    monkeypatch.setattr(tabs["deleted"], "append_row", BrokenTab().append_row)
+    press(app, "Yes, delete it")
+    assert "We can't reach our data right now" in all_text(app)
+    assert tabs["plans"].records[0]["plan_code"] in all_text(app)
 
 
 def test_a_code_shows_my_tasks_on_another_device_next_to_the_ones_there(tabs):

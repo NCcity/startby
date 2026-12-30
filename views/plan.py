@@ -10,8 +10,6 @@ import model
 from views import common, memory
 from views.common import count, say
 
-SEARCHING = "Looking for free time in your calendar..."  # while we wait for the user's calendar
-
 state = st.session_state
 
 
@@ -35,11 +33,15 @@ def save():
 
     try:
         common.add_estimate(plan, "plan")
-        plan.update(controller.recommend(plan["estimated_hours"], plan["factor_used"],
-                                         plan["deadline"], plan["hours_per_day"], today))
+        plan["free_hours"] = common.free_hours_until(plan["deadline"])
+        plan.update(controller.recommend(
+            plan["estimated_hours"], plan["factor_used"], plan["deadline"], plan["hours_per_day"],
+            today, plan["free_hours"]))
+        plan["slots"] = common.find_slots(plan)
         # Remember the answer before saving. Then a second click finds it and saves nothing.
         state.plan_result = plan
         plan["plan_code"] = model.save_plan(plan)
+        common.remember_slots(plan["plan_code"], plan["slots"])
         if not common.my_calendars():
             memory.remember("calendars", [plan["plan_code"]])
     except (model.AIError, model.SheetError) as error:
@@ -59,12 +61,13 @@ def new_assignment():
 def connect(link):
     """Try the link of a calendar. If it works, remember it and fill in the free hours."""
     try:
-        with st.spinner(say(SEARCHING)):
+        with st.spinner(say(common.SEARCHING)):
             model.busy_times(link)
     except model.CalendarError as error:
         st.error(say(str(error)))
     else:
-        memory.remember("calendar_links", list({*my_links(), link}))  # a set has nothing twice
+        links = {*common.my_links(), link}  # a set has nothing twice
+        memory.remember("calendar_links", list(links))
         state.filled_hours = state.plan_hours_per_day  # so we may replace this number
         st.rerun()
 
@@ -99,55 +102,63 @@ def ask_deadline(problems):
     common.show_problem(problems, "deadline")
 
 
-def my_links():
-    """The links of the calendars that the user connected."""
-    return memory.recall("calendar_links") or []
-
-
 def fill_in_free_hours():
     """Fill in the free hours from the user's calendar, but never change their own number.
 
     The answer is a note for the user, or None if there is nothing to say.
     """
     is_our_number = state.get("plan_hours_per_day") in (None, state.get("filled_hours"))
-    if not my_links() or not is_our_number:
+    if not common.my_links() or not is_our_number:
         return None
     if state.plan_deadline is None:
         return say("Choose the deadline, and we fill this in from your calendar.")
 
-    try:
-        with st.spinner(say(SEARCHING)):
-            events = [event for link in my_links() for event in model.busy_times(link)]
-    except model.CalendarError as error:
-        return say(str(error))
-    free_hours = controller.free_hours_a_day(events, state.plan_deadline, model.current_time())
+    free_hours = common.free_hours_until(state.plan_deadline)
+    if free_hours is None:
+        return say(model.NO_CALENDAR)
     state.filled_hours = controller.hours_for_one_task(free_hours)
     state.plan_hours_per_day = state.filled_hours
-    return say("Until then, your calendar has about {hours} of free time a day, between "
-               "{start}:00 and {end}:00. We count {share} of it for this task. You can change it.",
-               hours=count(round(free_hours), "hour"), share=f"{config.FREE_TIME_SHARE:.0%}",
-               start=config.DAY_STARTS, end=config.DAY_ENDS)
+    return about_free_hours(free_hours)
+
+
+def about_free_hours(free_hours):
+    """What we tell the user about the free time in their calendar."""
+    average = count(round(controller.average_free_hours(free_hours)), "hour")
+    share = f"{config.FREE_TIME_SHARE:.0%}"
+    if len(free_hours) == 1:  # there is only one day left
+        return say("Until then, your calendar has {hours} of free time. We count {share} of it for "
+                   "this task.", hours=average, share=share)
+    return say("This is the average. Until then, your calendar has about {hours} of free time a "
+               "day: {most} on the freest day and {least} on the busiest one. We count {share} of "
+               "it for this task. A free day gets more of the work, and a busy day little or "
+               "nothing.", hours=average, share=share,
+               most=count(max(free_hours.values()), "hour"),
+               least=count(min(free_hours.values()), "hour"))
 
 
 def ask_free_hours(problems):
     """The question about the free hours, and the place to connect a calendar."""
     with st.container():  # one part of the page, so the list below stays open when it changes
         note = fill_in_free_hours()
-        common.ask_hours("How many free hours a day do you have for it?", key="plan_hours_per_day")
+        question = "How many free hours a day do you have for it?"
+        if common.my_links():
+            question = "How many hours a day do you have for it, on average?"
+        common.ask_hours(question, key="plan_hours_per_day")
         if note:
             st.caption(note)
         common.show_problem(problems, "hours_per_day")
 
     title = say("Fill it in from my calendar")
-    if my_links():
-        title = say("Connected calendars: {number}", number=len(my_links()))
+    if common.my_links():
+        title = say("Connected calendars: {number}", number=len(common.my_links()))
     with st.expander(title, icon="📅"):
         connect_calendar()
 
 
 def connect_calendar():
     """How to find the link of a calendar, and a field for it."""
-    if my_links():
+    calendar_count = len(common.my_links())
+    if calendar_count > 0:
         st.button(say("Disconnect"), on_click=disconnect)
 
     google, apple = st.tabs(["Google Calendar", "Apple Calendar"])
@@ -164,7 +175,7 @@ def connect_calendar():
         "3. Tap **Share Link**, and then **Copy**."))
     with st.form("connect", border=False):
         # Every calendar gets its own field, so the field is empty again after connecting
-        link = st.text_input(say("Paste the link here"), key=f"calendar_link_{len(my_links())}")
+        link = st.text_input(say("Paste the link here"), key=f"calendar_link_{calendar_count}")
         if st.form_submit_button(say("Connect"), width="stretch"):
             connect(link.strip())
     st.caption(say("Whoever has this link can see your calendar, so don't share it. This phone or "
@@ -206,6 +217,10 @@ def show_answer(plan):
 
 def show_work(plan):
     """How much work it is for each day."""
+    if plan["status"] == "on track" and plan["free_hours"] is not None:
+        st.write(say("You work the most on the days when you have the most free time. There is "
+                     "{spare} before the deadline.", spare=count(config.BUFFER_DAYS, "spare day")))
+        return
     if plan["status"] == "on track":
         st.write(say("That is {days} of work at {hours} a day, with {spare} before the deadline.",
                      days=count(plan["work_days"], "day"),
@@ -280,11 +295,23 @@ def steps_of(question):
                     f"<i>{say('{minutes} min', minutes=question['trial_and_error'])}</i>")
 
 
-def show_next_steps(plan):
-    """What the user can do with the plan: put it in a calendar, and report it later."""
-    st.subheader(say("Put it in your calendar"))
-    common.calendar_buttons(plan)
+def show_times(plan):
+    """When the user can work on the task, with buttons for their own calendar."""
+    st.subheader(say("When to work"))
+    if plan["free_hours"] is None:
+        st.write(say("We don't know when you are busy, so we suggest times around {hour}:00. "
+                     "Connect your calendar in the form, and we look for free time in it.",
+                     hour=config.WORK_STARTS))
+    else:
+        st.write(say("These times are free in your calendar, and as close to {hour}:00 as "
+                     "possible.", hour=config.WORK_STARTS))
+    common.warn_if_it_does_not_fit(plan)
+    if plan["slots"]:
+        common.slot_buttons(plan, plan["slots"])
 
+
+def show_report_later(plan):
+    """What to do when the task is done, and the code for other devices."""
     st.subheader(say("When you finish"))
     st.write(say("This phone or computer remembers your task. Open **Report time** and tell us how "
                  "long it really took. Every report improves the next recommendation."))
@@ -298,10 +325,12 @@ if "plan_result" in state:
     with common.card("work"):
         show_work(result)
         show_estimate(result)
+    with common.card("times"):
+        show_times(result)
     with common.card("questions"):
         show_questions(result["questions"])
-    with common.card("next"):
-        show_next_steps(result)
+    with common.card("later"):
+        show_report_later(result)
     st.button(say("Plan another task"), width="stretch", size="large", on_click=start_again)
     common.scroll_to(".st-key-top")
 else:

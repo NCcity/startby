@@ -110,32 +110,62 @@ def evidence_level(report_count):
     return "Low"
 
 
-# ---------- Free hours from the user's own calendar ----------
+# ---------- Free time in the user's own calendar ----------
 
-def free_hours_a_day(events, deadline, now):
-    """The average free time a day until the last work day, going by the user's own calendar.
+def half_hours(day, now):
+    """When the half hours of this day start, from DAY_STARTS to DAY_ENDS. Only the ones to come."""
+    midnight = datetime.combine(day, time(), now.tzinfo)
+    starts = [midnight + number * timedelta(minutes=30)
+              for number in range(config.DAY_STARTS * 2, config.DAY_ENDS * 2)]
+    return [start for start in starts if start >= now]
 
-    We cut every day into half hours, from DAY_STARTS to DAY_ENDS, and count the ones that are
-    still to come and that no event touches. An event is a pair: its start and its end.
+
+def is_free(start, end, events):
+    """Does no event touch the time from start to end? An event is a pair: its start and its end."""
+    return not any(first < end and start < last for first, last in events)
+
+
+def free_hours_by_day(events, deadline, now):
+    """The free hours of every day from today to the last work day: a dictionary.
+
+    We count the half hours that are still to come and that no event touches.
     """
-    days = min(days_left(deadline, now.date()), config.LOOK_AHEAD_DAYS)
-    half_hour = timedelta(minutes=30)
-    free_hours = 0
-    for day in range(days):
-        midnight = datetime.combine(now.date() + timedelta(days=day), time(), now.tzinfo)
-        for number in range(config.DAY_STARTS * 2, config.DAY_ENDS * 2):
-            start = midnight + number * half_hour
-            end = start + half_hour
-            is_busy = any(first < end and start < last for first, last in events)
-            if start >= now and not is_busy:
-                free_hours += 0.5
-    return free_hours / days
+    free_hours = {}
+    for number in range(days_left(deadline, now.date())):
+        day = now.date() + timedelta(days=number)
+        free = [start for start in half_hours(day, now)
+                if is_free(start, start + timedelta(minutes=30), events)]
+        free_hours[day] = len(free) / 2
+    return free_hours
+
+
+def average_free_hours(free_hours):
+    """The average free time a day."""
+    return sum(free_hours.values()) / len(free_hours)
 
 
 def hours_for_one_task(free_hours):
-    """How much of the free time a day we count for one task, in steps of half an hour."""
-    hours = round(free_hours * config.FREE_TIME_SHARE * 2) / 2
-    return max(hours, config.MIN_HOURS_PER_DAY)
+    """How many hours a day we suggest for one task, on average: a part of the free time."""
+    hours = average_free_hours(free_hours) * config.FREE_TIME_SHARE
+    return max(round(hours * 2) / 2, config.MIN_HOURS_PER_DAY)  # in steps of half an hour
+
+
+def share_out(hours_per_day, free_hours, knows_calendar):
+    """How many hours of work each day can take: a dictionary.
+
+    If we know the user's calendar, every day gives the same part of its free time, and on average
+    that is hours_per_day. So a free day takes a lot of the work, and a busy day little or nothing.
+    If we don't know it, every day takes hours_per_day. We round down to half hours.
+    """
+    average = average_free_hours(free_hours) or 1  # never divide by zero
+    hours_by_day = {}
+    for day, free in free_hours.items():
+        hours = hours_per_day * free / average if knows_calendar else hours_per_day
+        if hours < min(config.SHORTEST_WORK, hours_per_day):
+            hours = 0
+        half_hours_of_work = math.floor(round(hours * 2, config.ROUNDING_DIGITS))
+        hours_by_day[day] = min(half_hours_of_work / 2, free)
+    return hours_by_day
 
 
 # ---------- The recommendation ----------
@@ -165,6 +195,21 @@ def start_date(expected, hours_per_day, deadline):
     return finish_date(deadline) - timedelta(days=work_days(expected, hours_per_day) - 1)
 
 
+def start_date_in_calendar(expected, hours_by_day):
+    """The latest day to start, if every day can take a different number of hours.
+
+    We go back from the last work day, and take every day that has time, until the hours are
+    enough. If they never are, the work starts on the first day that has time.
+    """
+    start_by = min(hours_by_day)  # the first day, in case no day has any time
+    hours = 0
+    for day in reversed(hours_by_day):
+        if hours_by_day[day] > 0 and hours < round(expected, config.ROUNDING_DIGITS):
+            hours += hours_by_day[day]
+            start_by = day
+    return start_by
+
+
 def days_left(deadline, today):
     """How many work days are left, counting both today and the last work day."""
     days = (finish_date(deadline) - today).days + 1
@@ -176,8 +221,11 @@ def catch_up_hours(expected, deadline, today):
     return round(expected / days_left(deadline, today), config.ROUNDING_DIGITS)
 
 
-def recommend(estimated_hours, factor, deadline, hours_per_day, today):
-    """Everything the Plan screen shows about one task."""
+def recommend(estimated_hours, factor, deadline, hours_per_day, today, free_hours=None):
+    """Everything the Plan screen shows about one task.
+
+    free_hours are the free hours of every day, if we know them from the user's own calendar.
+    """
     expected = expected_hours(estimated_hours, factor)
     start_by = start_date(expected, hours_per_day, deadline)
 
@@ -185,6 +233,9 @@ def recommend(estimated_hours, factor, deadline, hours_per_day, today):
         status = "on track"
         needed = None
         fits = True
+        if free_hours is not None:
+            hours_by_day = share_out(hours_per_day, free_hours, knows_calendar=True)
+            start_by = start_date_in_calendar(expected, hours_by_day)
     else:
         status = "late start"
         needed = catch_up_hours(expected, deadline, today)
@@ -209,27 +260,11 @@ def find_calendar(plan_code, plans):
     return None if codes.empty else codes.iloc[0]
 
 
-def work_period(plan):
-    """The first and last day to work on a task, and the hours for each day.
-
-    The work starts on the start date, or on the day of planning if that was later.
-    The expected hours are spread evenly until the last work day.
-    """
-    first_day = max(plan["start_by"], plan["created_at"].date())
-    last_day = max(finish_date(plan["deadline"]), first_day)
-    day_count = (last_day - first_day).days + 1
-    return {
-        "first_day": first_day,
-        "last_day": last_day,
-        "hours_each_day": plan["expected_hours"] / day_count,
-    }
-
-
 def open_tasks(calendar_codes, plans, reports):
     """The tasks in these calendars that have no report yet, sorted by deadline.
 
-    Each task is a dictionary with the fields of its plan, its work period and its number.
-    A task keeps its number when another one is finished, so its colour never changes.
+    Each task is a dictionary with the fields of its plan and its number. A task keeps its number
+    when another one is finished, so its colour never changes.
     """
     plans = plans[plans["calendar_code"].isin(calendar_codes)]
     plans = plans.dropna(subset=["created_at", "deadline", "start_by"]).sort_values("created_at")
@@ -238,17 +273,29 @@ def open_tasks(calendar_codes, plans, reports):
     tasks = []
     for number, plan in enumerate(plans.to_dict("records")):
         if plan["plan_code"] not in finished_codes:
-            tasks.append({**plan, **work_period(plan), "number": number})
+            tasks.append({**plan, "number": number})
     return sorted(tasks, key=lambda task: task["deadline"])
 
 
+def slot_hours(slots):
+    """How many hours these time slots have together."""
+    return sum((end - start) / timedelta(hours=1) for start, end in slots)
+
+
 def calendar_day(tasks, day):
-    """What the calendar shows on one day: the work, its total hours and the deadlines."""
-    work = [task for task in tasks if task["first_day"] <= day <= task["last_day"]]
+    """What the calendar shows on one day: the hours of work, their total and the deadlines.
+
+    Every task has its time slots. The work is a list of pairs: a task and its hours on this day.
+    """
+    work = []
+    for task in tasks:
+        slots = [(start, end) for start, end in task["slots"] if start.date() == day]
+        if slots:
+            work.append((task, slot_hours(slots)))
     return {
         "date": day,
         "work": work,
-        "total": sum(task["hours_each_day"] for task in work),
+        "total": sum(hours for task, hours in work),
         "due": [task for task in tasks if task["deadline"] == day],
     }
 
@@ -266,39 +313,110 @@ def calendar_weeks(tasks, today):
     return weeks
 
 
+# ---------- Time slots for the work ----------
+
+def work_by_day(task, free_hours, knows_calendar):
+    """How many hours to work on each day from the start date on: a dictionary."""
+    days = [day for day in free_hours if day >= task["start_by"]]
+    hours_left = math.ceil(round(task["expected_hours"] * 2, config.ROUNDING_DIGITS)) / 2
+
+    # If the user's hours a day are not enough to finish in time, we try half an hour more, and
+    # so on, until they are or until it is too much for one day.
+    hours_per_day = task["hours_per_day"]
+    can_take = share_out(hours_per_day, free_hours, knows_calendar)
+    while (sum(can_take[day] for day in days) < hours_left
+           and hours_per_day < config.MAX_HOURS_PER_DAY):
+        hours_per_day += 0.5
+        can_take = share_out(hours_per_day, free_hours, knows_calendar)
+
+    work = {}
+    for day in days:
+        work[day] = min(can_take[day], hours_left)
+        hours_left -= work[day]
+    return work
+
+
+def free_slot(day, hours, events, now):
+    """The free time slot on this day that starts closest to WORK_STARTS, or None.
+
+    A time slot is a pair, like an event: its start and its end. It lasts as long as the hours.
+    """
+    best_start = datetime.combine(day, time(config.WORK_STARTS), now.tzinfo)
+    end_of_day = datetime.combine(day, time(config.DAY_ENDS), now.tzinfo)
+    slots = [(start, start + timedelta(hours=hours)) for start in half_hours(day, now)]
+    slots = [(start, end) for start, end in slots
+             if end <= end_of_day and is_free(start, end, events)]
+    return min(slots, key=lambda slot: abs(slot[0] - best_start), default=None)
+
+
+def time_slots(task, events, knows_calendar):
+    """When to work on a task: its time slots, in the order of the calendar.
+
+    events are the times when the user is busy, and knows_calendar says if their own calendar is
+    among them. A day gets one time slot for all its hours. If no free time is that long, we look
+    for half an hour less, and so on. The rest of the day's hours then get their own time slot.
+    """
+    free_hours = free_hours_by_day(events, task["deadline"], task["created_at"])
+    slots = []
+    for day, hours_left in work_by_day(task, free_hours, knows_calendar).items():
+        hours = hours_left
+        while hours > 0:
+            slot = free_slot(day, hours, events + slots, task["created_at"])
+            if slot is None:
+                hours -= 0.5
+            else:
+                slots.append(slot)
+                hours_left -= hours
+                hours = min(hours, hours_left)
+    return sorted(slots)
+
+
+def slots_to_come(slots, now):
+    """The time slots that are not over yet."""
+    return [(start, end) for start, end in slots if end > now]
+
+
+def has_time_for_all(task):
+    """Do the time slots of a task cover all its work?"""
+    hours_left = task["expected_hours"] - slot_hours(task["slots"])
+    return round(hours_left, config.ROUNDING_DIGITS) <= 0
+
+
 # ---------- Google Calendar and Apple Calendar ----------
 
-def google_calendar_link(plan, title, notes):
-    """A link that opens Google Calendar with the work days filled in. The user presses Save."""
-    period = work_period(plan)
-    day_after = period["last_day"] + timedelta(days=1)  # Google wants the first day that is free
+def google_calendar_link(slot, title, notes):
+    """A link that opens Google Calendar with one time slot filled in. The user presses Save."""
+    start, end = slot
     event = {
         "action": "TEMPLATE",
         "text": title,
         "details": notes,
-        "dates": f"{period['first_day']:%Y%m%d}/{day_after:%Y%m%d}",
+        "dates": f"{start:%Y%m%dT%H%M%S}/{end:%Y%m%dT%H%M%S}",
+        "ctz": config.TIMEZONE,
     }
     return "https://calendar.google.com/calendar/render?" + urlencode(event)
 
 
-def calendar_file(plan, title, notes):
-    """The same event as a file, for Apple Calendar and Outlook. Its lines follow a standard."""
-    period = work_period(plan)
-    day_after = period["last_day"] + timedelta(days=1)
-    lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//StartBy//StartBy//EN",
-        "BEGIN:VEVENT",
-        f"UID:{plan['plan_code']}@startby",
-        f"DTSTAMP:{plan['created_at'].astimezone(timezone.utc):%Y%m%dT%H%M%SZ}",
-        f"DTSTART;VALUE=DATE:{period['first_day']:%Y%m%d}",
-        f"DTEND;VALUE=DATE:{day_after:%Y%m%d}",
-        f"SUMMARY:{text_for_file(title)}",
-        f"DESCRIPTION:{text_for_file(notes)}",
-        "END:VEVENT",
-        "END:VCALENDAR",
-    ]
+def world_time(moment):
+    """A moment the way a calendar file wants it: in world time, without a time zone."""
+    return f"{moment.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"
+
+
+def calendar_file(task, slots, title, notes):
+    """Time slots of a task in one file, for Apple Calendar. Its lines follow a standard."""
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//StartBy//StartBy//EN"]
+    for start, end in slots:
+        lines += [
+            "BEGIN:VEVENT",
+            f"UID:{task['plan_code']}-{world_time(start)}@startby",  # every event needs its own
+            f"DTSTAMP:{world_time(task['created_at'])}",
+            f"DTSTART:{world_time(start)}",
+            f"DTEND:{world_time(end)}",
+            f"SUMMARY:{text_for_file(title)}",
+            f"DESCRIPTION:{text_for_file(notes)}",
+            "END:VEVENT",
+        ]
+    lines.append("END:VCALENDAR")
     return "\r\n".join(lines) + "\r\n"
 
 

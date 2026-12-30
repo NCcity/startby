@@ -77,12 +77,15 @@ LEVELS = ["easy", "medium", "hard"]  # how hard a question can be
 SOURCE_WEB = "web"  # a real entry
 SOURCE_TEST = "test"  # an entry made in test mode
 
-# Free hours from the user's own calendar
+# The user's own calendar
 CALENDAR_LINK = r"https://(calendar\.google\.com|[\w-]+\.icloud\.com)/.+"  # the only links we open
 DAY_STARTS = 8  # we look for free time from this hour of the day
 DAY_ENDS = 22  # until this hour
 FREE_TIME_SHARE = 0.2  # how much of the free time we count for one task
-LOOK_AHEAD_DAYS = 60  # how far ahead we read a calendar
+LOOK_AHEAD_DAYS = 120  # how far ahead we read a calendar: a whole semester
+SHORTEST_WORK = 1  # hours. If a busy day has time for less than this, it gets no work
+WORK_STARTS = 17  # the best hour to start working. We look for free time that is close to it
+SLOTS_SHOWN = 10  # we show at most this many time slots of a task
 CALENDAR_CACHE_SECONDS = 600  # how long we remember a calendar before we read it again
 
 # Calculations

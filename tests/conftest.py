@@ -9,7 +9,7 @@ from pretend_sheet import PretendTab, use_tabs
 
 @pytest.fixture
 def tabs(monkeypatch):
-    """Three pretend tabs: the task types are filled in, and the other two are empty."""
+    """Four pretend tabs: the task types are filled in, and the other three are empty."""
     tabs = {name: PretendTab([columns] + model.FIRST_ROWS.get(name, []))
             for name, columns in model.TABLES.items()}
     use_tabs(monkeypatch, tabs)

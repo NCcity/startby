@@ -52,10 +52,17 @@ TEXTS = {
         "לכן אל תצלמו שמות או פנים. אנחנו לא שומרים את המטלה.",
     "Reading the assignment, question by question...": "קוראים את המטלה, שאלה אחרי שאלה...",
     "Average student": "סטודנט ממוצע",
-    "{task}: {hours} a day": "{task}: {hours} ביום",
     "Deadline: {date}. Plan code: {code}": "הגשה: {date}. קוד תכנון: {code}",
     "When you finish, tell us how long it took: {link}":
         "כשתסיימו, ספרו לנו כמה זמן זה לקח: {link}",
+    "Looking for free time in your calendar...": "מחפשים זמן פנוי ביומן שלכם...",
+    "**Some of the work does not fit into your free time.** Is there something you can move?":
+        "**חלק מהעבודה לא נכנס לזמן הפנוי שלכם.** אפשר להזיז משהו?",
+    "Tap a time to add it to Google Calendar:": "הקישו על זמן כדי להוסיף אותו ליומן Google:",
+    "{day}, {start} to {end}": "{day}, {start} עד {end}",
+    "Later, the next times appear on the screen **Calendar**.":
+        "הזמנים הבאים יופיעו בהמשך במסך **יומן**.",
+    "Add them all to Apple Calendar": "הוספת כולם ללוח השנה של Apple",
 
     # Task types
     "Programming assignment": "מטלת תכנות",
@@ -74,13 +81,18 @@ TEXTS = {
     "Looking for the deadline in the assignment...": "מחפשים את מועד ההגשה במטלה...",
     "We found this date in the assignment. Is it right?": "מצאנו את התאריך הזה במטלה. הוא נכון?",
     "How many free hours a day do you have for it?": "כמה שעות פנויות ביום יש לכם בשביל המטלה?",
+    "How many hours a day do you have for it, on average?":
+        "כמה שעות ביום יש לכם בשביל המטלה, בממוצע?",
     "Choose the deadline, and we fill this in from your calendar.":
         "בחרו את מועד ההגשה, ונמלא את זה לפי היומן שלכם.",
-    "Looking for free time in your calendar...": "מחפשים זמן פנוי ביומן שלכם...",
-    "Until then, your calendar has about {hours} of free time a day, between {start}:00 and "
-    "{end}:00. We count {share} of it for this task. You can change it.":
-        "הזמן הפנוי ביומן שלכם עד אז הוא בערך {hours} ביום, בין {start}:00 ל-{end}:00. "
-        "אנחנו מחשבים {share} ממנו בשביל המטלה הזאת. אפשר לשנות.",
+    "Until then, your calendar has {hours} of free time. We count {share} of it for this task.":
+        "הזמן הפנוי ביומן שלכם עד אז הוא {hours}. אנחנו מחשבים {share} ממנו בשביל המטלה הזאת.",
+    "This is the average. Until then, your calendar has about {hours} of free time a day: {most} on "
+    "the freest day and {least} on the busiest one. We count {share} of it for this task. A free day "
+    "gets more of the work, and a busy day little or nothing.":
+        "זה הממוצע. הזמן הפנוי ביומן שלכם עד אז הוא בערך {hours} ביום: {most} ביום הכי פנוי "
+        "ו-{least} ביום הכי עמוס. אנחנו מחשבים {share} ממנו בשביל המטלה הזאת. יום פנוי מקבל יותר "
+        "מהעבודה, ויום עמוס מקבל מעט או כלום.",
     "Fill it in from my calendar": "מילוי לפי היומן שלי",
     "Connected calendars: {number}": "יומנים מחוברים: {number}",
     "Disconnect": "ניתוק",
@@ -113,6 +125,9 @@ TEXTS = {
     "Start by {date}": "להתחיל עד {date}",
     "That is {days} of work at {hours} a day, with {spare} before the deadline.":
         "זה {days} של עבודה, {hours} ביום, עם {spare} לפני ההגשה.",
+    "You work the most on the days when you have the most free time. There is {spare} before the "
+    "deadline.":
+        "עובדים הכי הרבה בימים שבהם יש לכם הכי הרבה זמן פנוי. נשאר {spare} לפני ההגשה.",
     "**{hours} today**": "**{hours} היום**",
     "**{hours} a day** for {days}": "**{hours} ביום** במשך {days}",
     "Start today": "להתחיל היום",
@@ -142,7 +157,14 @@ TEXTS = {
     "medium": "בינונית",
     "hard": "קשה",
     "Trial and error": "ניסוי וטעייה",
+    "When to work": "מתי לעבוד",
     "Put it in your calendar": "הוסיפו ליומן שלכם",
+    "These times are free in your calendar, and as close to {hour}:00 as possible.":
+        "הזמנים האלה פנויים ביומן שלכם, והם הכי קרובים שאפשר לשעה {hour}:00.",
+    "We don't know when you are busy, so we suggest times around {hour}:00. Connect your calendar in "
+    "the form, and we look for free time in it.":
+        "אנחנו לא יודעים מתי אתם עסוקים, אז אנחנו מציעים זמנים סביב השעה {hour}:00. חברו את היומן "
+        "שלכם בטופס, ואז נחפש בו זמן פנוי.",
     "When you finish": "כשתסיימו",
     "This phone or computer remembers your task. Open **Report time** and tell us how long it "
     "really took. Every report improves the next recommendation.":
@@ -185,11 +207,14 @@ TEXTS = {
     "Your calendar": "היומן שלכם",
     "due": "הגשה",
     "The numbers are hours of work.": "המספרים הם שעות עבודה.",
+    "Delete": "מחיקה",
+    "Delete this task? You can't get it back. If you added its times to Google Calendar or Apple "
+    "Calendar, delete them there too.":
+        "למחוק את המטלה הזאת? אי אפשר לשחזר אותה. אם הוספתם את הזמנים שלה ליומן Google או ללוח השנה "
+        "של Apple, מחקו אותם גם שם.",
+    "Yes, delete it": "כן, למחוק",
     "The deadline has passed. If you finished, please report your time.":
         "מועד ההגשה עבר. אם סיימתם, דווחו כמה זמן זה לקח.",
-    "Work {hours} on {day}.": "לעבוד {hours} ב{day}.",
-    "Work {hours} a day, from {first_day} to {last_day}.":
-        "לעבוד {hours} ביום, מ{first_day} עד {last_day}.",
     "There are no open tasks here. When you plan a task, its work days and its deadline appear "
     "in this calendar.":
         "אין כאן מטלות פתוחות. כשתתכננו מטלה, ימי העבודה ומועד ההגשה שלה יופיעו ביומן הזה.",

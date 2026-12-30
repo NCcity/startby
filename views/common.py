@@ -1,5 +1,6 @@
 """Small parts that more than one screen uses."""
 
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -12,6 +13,7 @@ from views import hebrew, memory
 
 PICTURES = Path(__file__).parent.parent / "pictures"
 READING = "Reading the assignment, question by question..."  # while we wait for the AI
+SEARCHING = "Looking for free time in your calendar..."  # while we wait for the user's calendar
 SEARCH = "search"  # the answer to the question about the course if it is not one of my courses
 
 state = st.session_state
@@ -270,11 +272,77 @@ def add_estimate(plan, key):
         plan, finished_tasks(), start_factors[plan["type_id"]], model.load_notebook_factors())
 
 
+# ---------- The user's own Google or Apple calendar ----------
+
+def my_links():
+    """The links of the calendars that the user connected."""
+    return memory.recall("calendar_links") or []
+
+
+def my_events():
+    """When the user is busy, going by these calendars. None if we don't know it."""
+    if not my_links():
+        return None
+    try:
+        with st.spinner(say(SEARCHING)):
+            return [event for link in my_links() for event in model.busy_times(link)]
+    except model.CalendarError:
+        return None
+
+
+def busy_times():
+    """The events in the user's calendars, and the time slots of their tasks."""
+    return (my_events() or []) + [slot for slots in my_slots().values() for slot in slots]
+
+
+def free_hours_until(deadline):
+    """The user's free hours on every day until the deadline, or None if we don't know them."""
+    if my_events() is None:
+        return None
+    return controller.free_hours_by_day(busy_times(), deadline, model.current_time())
+
+
+def find_slots(task):
+    """When the user can work on a task, going by their calendar and their other tasks."""
+    return controller.time_slots(task, busy_times(), knows_calendar=my_events() is not None)
+
+
 # ---------- The user's own tasks ----------
 
 def my_calendars():
     """The codes of the calendars that this phone or computer remembers."""
     return memory.recall("calendars") or []
+
+
+def my_slots():
+    """The time slots of the user's tasks: a dictionary with a list of them for each plan code."""
+    slots = {}
+    for plan_code, times in (memory.recall("slots") or {}).items():
+        slots[plan_code] = [(datetime.fromisoformat(start), datetime.fromisoformat(end))
+                            for start, end in times]
+    return slots
+
+
+def remember_slots(plan_code, slots):
+    """Remember when the user works on a task. So it stays the same if their calendar changes."""
+    times = [(start.isoformat(), end.isoformat()) for start, end in slots]
+    memory.remember("slots", {**(memory.recall("slots") or {}), plan_code: times})
+
+
+def forget_slots(plan_code):
+    """The user finished or deleted a task, so its time is free again."""
+    slots = memory.recall("slots") or {}
+    memory.remember("slots", {code: times for code, times in slots.items() if code != plan_code})
+
+
+def my_tasks(plans, reports):
+    """The user's open tasks, each with its time slots."""
+    tasks = controller.open_tasks(my_calendars(), plans, reports)
+    for task in tasks:
+        if task["plan_code"] not in my_slots():  # planned on another phone or computer
+            remember_slots(task["plan_code"], find_slots(task))
+        task["slots"] = my_slots()[task["plan_code"]]
+    return tasks
 
 
 def open_calendar(plan_code, plans):
@@ -324,23 +392,39 @@ def scroll_to(part):
             unsafe_allow_javascript=True)
 
 
-# ---------- The user's own calendar ----------
+# ---------- Putting a task in the user's own calendar ----------
 
-def calendar_buttons(plan):
-    """Two buttons that put the work days of a task in Google Calendar or Apple Calendar."""
-    hours = controller.work_period(plan)["hours_each_day"]
-    title = say("{task}: {hours} a day", task=task_name(plan), hours=count(hours, "hour"))
-    report_link = f"{config.APP_ADDRESS}/report?{urlencode(address(code=plan['plan_code']))}"
+def warn_if_it_does_not_fit(task):
+    """A message if we did not find enough free time for a task."""
+    if not controller.has_time_for_all(task):
+        st.write(say("**Some of the work does not fit into your free time.** Is there something "
+                     "you can move?"))
+
+
+def slot_buttons(task, slots):
+    """Buttons that put time slots of a task in Google Calendar or Apple Calendar.
+
+    A link to Google Calendar can hold only one event. The file for Apple Calendar holds them all.
+    """
+    title = task_name(task)
+    report_link = f"{config.APP_ADDRESS}/report?{urlencode(address(code=task['plan_code']))}"
     notes = "\n".join([
         say("Deadline: {date}. Plan code: {code}",
-            date=long_date(plan["deadline"]), code=plan["plan_code"]),
+            date=long_date(task["deadline"]), code=task["plan_code"]),
         say("When you finish, tell us how long it took: {link}", link=report_link),
     ])
-
     icon = ":material/calendar_add_on:"
-    with st.container(horizontal=True, gap="xsmall"):
-        st.link_button("Google Calendar", controller.google_calendar_link(plan, title, notes),
-                       icon=icon)
-        st.download_button("Apple Calendar", controller.calendar_file(plan, title, notes),
-                           file_name=f"startby-{plan['plan_code']}.ics", mime="text/calendar",
-                           icon=icon, key=f"file_{plan['plan_code']}", on_click="ignore")
+
+    st.write(say("Tap a time to add it to Google Calendar:"))
+    for start, end in slots[:config.SLOTS_SHOWN]:
+        name = say("{day}, {start} to {end}", day=long_date(start.date()),
+                   start=f"{start:%H:%M}", end=f"{end:%H:%M}")
+        st.link_button(name, controller.google_calendar_link((start, end), title, notes),
+                       icon=icon, width="stretch")
+    if len(slots) > config.SLOTS_SHOWN:
+        st.caption(say("Later, the next times appear on the screen **Calendar**."))
+    st.download_button(say("Add them all to Apple Calendar"),
+                       controller.calendar_file(task, slots, title, notes),
+                       file_name=f"startby-{task['plan_code']}.ics", mime="text/calendar",
+                       icon=icon, key=f"file_{task['plan_code']}", on_click="ignore",
+                       width="stretch")

@@ -1,7 +1,8 @@
 """What StartBy remembers on this phone or computer, so nobody needs a login.
 
-It is a dictionary with the user's courses and the code of their tasks. The user's own browser
-keeps it from visit to visit, and none of it goes to our Google Sheet.
+It is a dictionary with the user's courses, the code of their tasks and when they work on them,
+and the links of their calendars. The user's own browser keeps it from visit to visit, and none of
+it goes to our Google Sheet.
 """
 
 import json
