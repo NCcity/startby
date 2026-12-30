@@ -10,6 +10,8 @@ import model
 from views import common, memory
 from views.common import count, say
 
+SEARCHING = "Looking for free time in your calendar..."  # while we wait for the user's calendar
+
 state = st.session_state
 
 
@@ -54,6 +56,23 @@ def new_assignment():
     state.look_for_deadline = True
 
 
+def connect(link):
+    """Try the link of a calendar. If it works, remember it and fill in the free hours."""
+    try:
+        with st.spinner(say(SEARCHING)):
+            model.busy_times(link)
+    except model.CalendarError as error:
+        st.error(say(str(error)))
+    else:
+        memory.remember("calendar_links", list({*my_links(), link}))  # a set has nothing twice
+        state.filled_hours = state.plan_hours_per_day  # so we may replace this number
+        st.rerun()
+
+
+def disconnect():
+    memory.remember("calendar_links", [])
+
+
 # ---------- The form ----------
 
 def fill_in_deadline():
@@ -80,6 +99,78 @@ def ask_deadline(problems):
     common.show_problem(problems, "deadline")
 
 
+def my_links():
+    """The links of the calendars that the user connected."""
+    return memory.recall("calendar_links") or []
+
+
+def fill_in_free_hours():
+    """Fill in the free hours from the user's calendar, but never change their own number.
+
+    The answer is a note for the user, or None if there is nothing to say.
+    """
+    is_our_number = state.get("plan_hours_per_day") in (None, state.get("filled_hours"))
+    if not my_links() or not is_our_number:
+        return None
+    if state.plan_deadline is None:
+        return say("Choose the deadline, and we fill this in from your calendar.")
+
+    try:
+        with st.spinner(say(SEARCHING)):
+            events = [event for link in my_links() for event in model.busy_times(link)]
+    except model.CalendarError as error:
+        return say(str(error))
+    free_hours = controller.free_hours_a_day(events, state.plan_deadline, model.current_time())
+    state.filled_hours = controller.hours_for_one_task(free_hours)
+    state.plan_hours_per_day = state.filled_hours
+    return say("Until then, your calendar has about {hours} of free time a day, between "
+               "{start}:00 and {end}:00. We count {share} of it for this task. You can change it.",
+               hours=count(round(free_hours), "hour"), share=f"{config.FREE_TIME_SHARE:.0%}",
+               start=config.DAY_STARTS, end=config.DAY_ENDS)
+
+
+def ask_free_hours(problems):
+    """The question about the free hours, and the place to connect a calendar."""
+    with st.container():  # one part of the page, so the list below stays open when it changes
+        note = fill_in_free_hours()
+        common.ask_hours("How many free hours a day do you have for it?", key="plan_hours_per_day")
+        if note:
+            st.caption(note)
+        common.show_problem(problems, "hours_per_day")
+
+    title = say("Fill it in from my calendar")
+    if my_links():
+        title = say("Connected calendars: {number}", number=len(my_links()))
+    with st.expander(title, icon="📅"):
+        connect_calendar()
+
+
+def connect_calendar():
+    """How to find the link of a calendar, and a field for it."""
+    if my_links():
+        st.button(say("Disconnect"), on_click=disconnect)
+
+    google, apple = st.tabs(["Google Calendar", "Apple Calendar"])
+    google.markdown(say(
+        "1. On a computer, open the [settings of Google Calendar]"
+        "(https://calendar.google.com/calendar/r/settings).\n"
+        "2. Choose your calendar under **Settings for my calendars**, and then **Integrate "
+        "calendar**.\n"
+        "3. Copy the **Secret address in iCal format**. A university account may not have it."))
+    apple.markdown(say(
+        "1. On your iPhone, open the Calendar app and tap **Calendars**.\n"
+        "2. Tap ⓘ next to a calendar in iCloud, and turn on **Public Calendar**.\n"
+        "3. Tap **Share Link**, and then **Copy**."))
+    with st.form("connect", border=False):
+        # Every calendar gets its own field, so the field is empty again after connecting
+        link = st.text_input(say("Paste the link here"), key=f"calendar_link_{len(my_links())}")
+        if st.form_submit_button(say("Connect"), width="stretch"):
+            connect(link.strip())
+    st.caption(say("Whoever has this link can see your calendar, so don't share it. This phone or "
+                   "computer remembers it for you. We only look at when your events start and end, "
+                   "and we save nothing."))
+
+
 def show_form():
     common.load_types()
     problems = state.get("plan_problems", {})
@@ -93,8 +184,7 @@ def show_form():
         common.choose_course(problems, "plan")
         common.choose_type(problems, "plan")
         ask_deadline(problems)
-        common.ask_hours("How many free hours a day do you have for it?", key="plan_hours_per_day")
-        common.show_problem(problems, "hours_per_day")
+        ask_free_hours(problems)
         common.save_button("Find my start date", common.READING, save)
 
         if state.get("plan_error"):

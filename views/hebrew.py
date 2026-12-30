@@ -74,6 +74,38 @@ TEXTS = {
     "Looking for the deadline in the assignment...": "מחפשים את מועד ההגשה במטלה...",
     "We found this date in the assignment. Is it right?": "מצאנו את התאריך הזה במטלה. הוא נכון?",
     "How many free hours a day do you have for it?": "כמה שעות פנויות ביום יש לכם בשביל המטלה?",
+    "Choose the deadline, and we fill this in from your calendar.":
+        "בחרו את מועד ההגשה, ונמלא את זה לפי היומן שלכם.",
+    "Looking for free time in your calendar...": "מחפשים זמן פנוי ביומן שלכם...",
+    "Until then, your calendar has about {hours} of free time a day, between {start}:00 and "
+    "{end}:00. We count {share} of it for this task. You can change it.":
+        "הזמן הפנוי ביומן שלכם עד אז הוא בערך {hours} ביום, בין {start}:00 ל-{end}:00. "
+        "אנחנו מחשבים {share} ממנו בשביל המטלה הזאת. אפשר לשנות.",
+    "Fill it in from my calendar": "מילוי לפי היומן שלי",
+    "Connected calendars: {number}": "יומנים מחוברים: {number}",
+    "Disconnect": "ניתוק",
+    "1. On a computer, open the [settings of Google Calendar]"
+    "(https://calendar.google.com/calendar/r/settings).\n"
+    "2. Choose your calendar under **Settings for my calendars**, and then **Integrate "
+    "calendar**.\n"
+    "3. Copy the **Secret address in iCal format**. A university account may not have it.":
+        "1. במחשב, פתחו את [ההגדרות של יומן Google]"
+        "(https://calendar.google.com/calendar/r/settings).\n"
+        "2. בחרו את היומן שלכם תחת **ההגדרות של היומנים שלי**, ואז **שילוב היומן**.\n"
+        "3. העתיקו את הקישור שתחת **כתובת סודית בפורמט iCal**. ייתכן שהוא לא מופיע בחשבון של "
+        "האוניברסיטה.",
+    "1. On your iPhone, open the Calendar app and tap **Calendars**.\n"
+    "2. Tap ⓘ next to a calendar in iCloud, and turn on **Public Calendar**.\n"
+    "3. Tap **Share Link**, and then **Copy**.":
+        "1. באייפון, פתחו את האפליקציה לוח שנה והקישו על **לוחות שנה**.\n"
+        "2. הקישו על ⓘ ליד לוח שנה ב-iCloud, והפעילו את **לוח שנה ציבורי**.\n"
+        "3. הקישו על **שתף את הקישור**, ואז על **העתק**.",
+    "Paste the link here": "הדביקו כאן את הקישור",
+    "Connect": "חיבור",
+    "Whoever has this link can see your calendar, so don't share it. This phone or computer "
+    "remembers it for you. We only look at when your events start and end, and we save nothing.":
+        "מי שיש לו את הקישור הזה יכול לראות את היומן שלכם, אז אל תשתפו אותו. הטלפון או המחשב הזה "
+        "זוכר אותו בשבילכם. אנחנו בודקים רק מתי האירועים מתחילים ונגמרים, ולא שומרים כלום.",
     "Find my start date": "חישוב תאריך ההתחלה",
 
     # Plan a task: the answer
@@ -175,6 +207,7 @@ TEXTS = {
     "Estimated": "הערכה",
     "Actual": "בפועל",
     "Hours": "שעות",
+    "{reports} about courses in the other language.": "{reports} על קורסים בשפה השנייה.",
     "With only a few reports, an average can change a lot.":
         "כשיש מעט דיווחים, הממוצע יכול להשתנות הרבה.",
 
@@ -203,6 +236,8 @@ TEXTS = {
         "הבינה המלאכותית לא יכולה לקרוא את המטלה כרגע. נסו שוב בעוד דקה.",
     "We found no questions in this assignment. Is it the right one, and easy to read?":
         "לא מצאנו שאלות במטלה הזאת. האם זאת המטלה הנכונה, וקל לקרוא אותה?",
+    "We can't read your calendar. Check the link, or type the hours yourself.":
+        "אי אפשר לקרוא את היומן שלכם. בדקו את הקישור, או הזינו את השעות בעצמכם.",
     "We can't open one of the pictures. Please take it again.":
         "אי אפשר לפתוח אחת מהתמונות. צלמו אותה שוב.",
 }

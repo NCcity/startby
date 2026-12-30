@@ -90,11 +90,16 @@ def type_names():
             for type_id, name in names.items()}
 
 
-def course_names(degree=None):
-    """The name of each course by its course_id: of one degree, or of all of them."""
+def courses_in_my_language():
+    """On an English screen the English degrees and courses, on a Hebrew one the Hebrew ones."""
     courses = model.load_courses()
-    if degree is not None:
-        courses = courses[courses["degree"] == degree]
+    return courses[courses["language"] == ("he" if state.hebrew else "en")]
+
+
+def course_names(courses=None):
+    """The name of each course in this table by its course_id. Without a table, of all courses."""
+    if courses is None:
+        courses = model.load_courses()
     names = dict(zip(courses["course_id"], courses["course"]))
     return {config.OTHER_COURSE: say("Another course"), **names}
 
@@ -125,16 +130,17 @@ def source():
 # Every field has a key such as plan_course or report_course, so each screen has its own fields.
 
 def choose_degree(key):
-    """The question about the degree. It only makes a list of courses shorter."""
-    degrees = model.load_courses()["degree"].unique()
-    return st.selectbox(say("What do you study?"), degrees, index=None, key=key,
-                        placeholder=say("All degrees"), persist_state="session")
+    """The question about the degree. The answer is a table with the courses to choose from."""
+    courses = courses_in_my_language()
+    degree = st.selectbox(say("What do you study?"), courses["degree"].unique(), index=None,
+                          key=key, placeholder=say("All degrees"), persist_state="session")
+    return courses if degree is None else courses[courses["degree"] == degree]
 
 
 def choose_course(problems, key):
     """The question about the course: a button for each of my courses, or a search in all of them."""
     question = say("Which course is the task for?")
-    names = course_names()
+    names = course_names(courses_in_my_language())
     my_courses = [course for course in memory.recall("courses") or [] if course in names]
 
     with st.container():  # one part of the page, so the list below stays open when it changes
@@ -156,14 +162,20 @@ def choose_course(problems, key):
 
 def choose_my_courses(my_courses):
     """The list of my courses. We remember every change at once."""
-    names = course_names()
-    of_degree = course_names(choose_degree("my_degree"))
-    options = my_courses + [course for course in of_degree if course not in my_courses]
+    of_degree = choose_degree("my_degree")["course_id"]
+    options = dict.fromkeys([*my_courses, *of_degree])  # has every course only once
     state.my_courses = my_courses
-    st.multiselect(say("Which courses do you take now?"), options, format_func=names.get,
-                   key="my_courses", placeholder=say("Search for the course"),
-                   on_change=lambda: memory.remember("courses", state.my_courses))
+    st.multiselect(say("Which courses do you take now?"), list(options),
+                   format_func=course_names().get, key="my_courses",
+                   placeholder=say("Search for the course"), on_change=remember_my_courses)
     st.caption(say("This phone or computer remembers them. Then you choose a course with one tap."))
+
+
+def remember_my_courses():
+    """Runs when the user changes the list. My courses in the other language stay as they are."""
+    names = course_names(courses_in_my_language())
+    others = [course for course in memory.recall("courses") or [] if course not in names]
+    memory.remember("courses", others + state.my_courses)
 
 
 def chosen_course(key):

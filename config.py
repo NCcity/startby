@@ -69,6 +69,14 @@ LEVELS = ["easy", "medium", "hard"]  # how hard a question can be
 SOURCE_WEB = "web"  # a real entry
 SOURCE_TEST = "test"  # an entry made in test mode
 
+# Free hours from the user's own calendar
+CALENDAR_LINK = r"https://(calendar\.google\.com|[\w-]+\.icloud\.com)/.+"  # the only links we open
+DAY_STARTS = 8  # we look for free time from this hour of the day
+DAY_ENDS = 22  # until this hour
+FREE_TIME_SHARE = 0.2  # how much of the free time we count for one task
+LOOK_AHEAD_DAYS = 60  # how far ahead we read a calendar
+CALENDAR_CACHE_SECONDS = 600  # how long we remember a calendar before we read it again
+
 # Calculations
 ROUNDING_DIGITS = 6  # hides tiny computer errors, such as 5.000000000000001 instead of 5
 

@@ -3,8 +3,9 @@
 Run them from the main folder with:  python -m pytest
 """
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from urllib.parse import parse_qs
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
@@ -202,6 +203,66 @@ def test_the_time_of_a_question_is_the_time_of_its_steps_and_of_trial_and_error(
 def test_the_estimate_is_the_time_of_all_the_questions(minutes, hours):
     questions = [make_question(number) for number in minutes]
     assert controller.total_hours(questions) == hours
+
+
+# ---------- Free hours from the user's own calendar ----------
+
+def israel_time(text):
+    """A time such as 2027-01-04 10:00, in Israel."""
+    return datetime.fromisoformat(text).replace(tzinfo=ZoneInfo("Asia/Jerusalem"))
+
+
+def make_event(start, end):
+    return israel_time(start), israel_time(end)
+
+
+JAN_4_MORNING = israel_time("2027-01-04 07:00")
+
+
+@pytest.mark.parametrize("events, free_hours", [
+    ([], 14),  # from 8:00 to 22:00
+    ([make_event("2027-01-04 10:00", "2027-01-04 13:00")], 11),
+    ([make_event("2027-01-04 10:15", "2027-01-04 10:45")], 13),  # it touches two half hours
+    ([make_event("2027-01-04 10:00", "2027-01-04 13:00"),
+      make_event("2027-01-04 12:00", "2027-01-04 14:00")], 10),  # an hour of both counts once
+    ([make_event("2027-01-04 06:00", "2027-01-04 08:00"),
+      make_event("2027-01-04 22:00", "2027-01-04 23:30")], 14),  # early and late don't count
+    ([make_event("2027-01-02 12:00", "2027-01-06 12:00")], 0),
+])
+def test_the_free_time_on_one_day(events, free_hours):
+    tomorrow = date(2027, 1, 5)  # the deadline, so today is the only work day
+    assert controller.free_hours_a_day(events, tomorrow, JAN_4_MORNING) == free_hours
+
+
+def test_an_event_in_another_time_zone_takes_the_right_hours():
+    utc = ZoneInfo("UTC")
+    event = (datetime(2027, 1, 4, 5, tzinfo=utc), datetime(2027, 1, 4, 7, tzinfo=utc))
+    # In Israel it goes from 7:00 to 9:00, so it takes one hour after 8:00
+    assert controller.free_hours_a_day([event], date(2027, 1, 5), JAN_4_MORNING) == 13
+
+
+def test_the_free_time_is_an_average_until_the_last_work_day():
+    events = [make_event("2027-01-06 09:00", "2027-01-06 17:00"),
+              make_event("2027-01-08 09:00", "2027-01-08 17:00")]  # after the last work day
+    # From January 4 to January 7 there are 4 days with 14 hours, and 8 of these hours are busy
+    assert controller.free_hours_a_day(events, date(2027, 1, 8), JAN_4_MORNING) == (4 * 14 - 8) / 4
+
+
+def test_only_the_time_that_is_still_to_come_is_free():
+    evening = israel_time("2027-01-04 20:10")
+    assert controller.free_hours_a_day([], date(2027, 1, 5), evening) == 1.5
+    assert controller.free_hours_a_day([], date(2027, 1, 6), evening) == (1.5 + 14) / 2
+
+
+def test_a_far_deadline_uses_only_the_days_that_we_read():
+    last_day = JAN_4_MORNING + timedelta(days=config.LOOK_AHEAD_DAYS)
+    assert controller.free_hours_a_day([(JAN_4_MORNING, last_day)], date(2028, 1, 1),
+                                       JAN_4_MORNING) == 0
+
+
+@pytest.mark.parametrize("free_hours, hours", [(14, 3), (10, 2), (7, 1.5), (0, 0.5)])
+def test_a_part_of_the_free_time_is_for_one_task(free_hours, hours):
+    assert controller.hours_for_one_task(free_hours) == hours
 
 
 # ---------- The recommendation ----------

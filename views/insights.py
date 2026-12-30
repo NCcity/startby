@@ -15,7 +15,6 @@ BY_TYPE = "By task type"
 BY_COURSE = "By course"
 
 
-
 def show_insights(tasks):
     """The number of reports, and the average hours as a chart and as a table."""
     st.metric(say("Reports"), len(tasks))
@@ -28,7 +27,14 @@ def show_insights(tasks):
         summary["Name"] = summary["type_id"].map(common.type_names())
     else:
         summary = controller.summary_by("course_id", tasks)
-        summary["Name"] = summary["course_id"].map(common.course_names())
+        names = common.course_names(common.courses_in_my_language())
+        summary["Name"] = summary["course_id"].map(names)
+        is_other_language = summary["Name"].isna()
+        others = summary[is_other_language]["report_count"].sum()
+        summary = summary[~is_other_language]
+        if others:
+            st.caption(say("{reports} about courses in the other language.",
+                           reports=count(others, "report")))
 
     estimated, actual = say("Estimated"), say("Actual")
     summary = summary.rename(columns={"estimated_hours": estimated, "actual_hours": actual})
@@ -46,8 +52,8 @@ def show_chart(summary, choice, estimated, actual):
     bars = summary.melt(id_vars=["Name", "report_count"], value_vars=[estimated, actual],
                         var_name="Hours", value_name="Average")
     bars["Reports"] = bars["report_count"].map(lambda reports: count(reports, "report"))
-    mark = "\u200f" if state.hebrew else ""  # invisible, keeps a number before its Hebrew word
-    bars["Label"] = bars["Name"] + "|" + mark + bars["Reports"]
+    mark = "\u200f" if state.hebrew else ""  # invisible, keeps signs and numbers in their place
+    bars["Label"] = bars["Name"] + mark + "|" + mark + bars["Reports"]
 
     chart = alt.Chart(bars).mark_bar(cornerRadiusEnd=4).encode(
         # The | in a label starts a new line, so the names fit on a phone.

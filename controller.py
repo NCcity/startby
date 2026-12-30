@@ -5,7 +5,7 @@ the Google Sheet. It gets values and tables, and returns answers.
 """
 
 import math
-from datetime import timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from urllib.parse import urlencode
 
 import config
@@ -108,6 +108,34 @@ def evidence_level(report_count):
     if report_count >= config.MEDIUM_EVIDENCE_REPORTS:
         return "Medium"
     return "Low"
+
+
+# ---------- Free hours from the user's own calendar ----------
+
+def free_hours_a_day(events, deadline, now):
+    """The average free time a day until the last work day, going by the user's own calendar.
+
+    We cut every day into half hours, from DAY_STARTS to DAY_ENDS, and count the ones that are
+    still to come and that no event touches. An event is a pair: its start and its end.
+    """
+    days = min(days_left(deadline, now.date()), config.LOOK_AHEAD_DAYS)
+    half_hour = timedelta(minutes=30)
+    free_hours = 0
+    for day in range(days):
+        midnight = datetime.combine(now.date() + timedelta(days=day), time(), now.tzinfo)
+        for number in range(config.DAY_STARTS * 2, config.DAY_ENDS * 2):
+            start = midnight + number * half_hour
+            end = start + half_hour
+            is_busy = any(first < end and start < last for first, last in events)
+            if start >= now and not is_busy:
+                free_hours += 0.5
+    return free_hours / days
+
+
+def hours_for_one_task(free_hours):
+    """How much of the free time a day we count for one task, in steps of half an hour."""
+    hours = round(free_hours * config.FREE_TIME_SHARE * 2) / 2
+    return max(hours, config.MIN_HOURS_PER_DAY)
 
 
 # ---------- The recommendation ----------

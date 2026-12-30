@@ -1,8 +1,9 @@
 """MODEL: the data of StartBy.
 
 Reads and adds rows in a private Google Sheet with three tabs, reads the list of
-courses, and asks Google's AI about an assignment. This is the only file that talks
-to Google. It does not calculate recommendations.
+courses, asks Google's AI about an assignment, and reads the user's own calendar.
+This is the only file that talks to Google and Apple. It does not calculate
+recommendations.
 """
 
 import base64
@@ -10,13 +11,16 @@ import io
 import json
 import logging
 import random
+import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import gspread
+import icalendar
 import pandas as pd
+import recurring_ical_events
 import requests
 import streamlit as st
 from PIL import Image, ImageOps
@@ -49,6 +53,10 @@ class AIError(Exception):
     def __init__(self, message, reason):
         super().__init__(message)
         self.reason = reason  # what really happened, for our team
+
+
+class CalendarError(Exception):
+    """We could not read the user's own calendar. The text is a message for the user."""
 
 
 def current_time():
@@ -334,6 +342,51 @@ def find_deadline(files, text, today):
     day = {"text": f"Today is {today:%A}, {today}."}
     return ask_ai(config.DEADLINE_ROLE, "LOW", [day, *assignment_parts(files, text)],
                   DEADLINE_ANSWER, read_deadline)
+
+
+# ---------- The user's own calendar ----------
+
+NO_CALENDAR = "We can't read your calendar. Check the link, or type the hours yourself."
+
+
+def takes_time(event):
+    """Is the user busy during this event? Not if it lasts all day, such as a birthday."""
+    lasts_all_day = not isinstance(event.start, datetime)
+    is_cancelled = event.get("STATUS") == "CANCELLED"
+    is_marked_as_free = event.get("TRANSP") == "TRANSPARENT"
+    return not (lasts_all_day or is_cancelled or is_marked_as_free)
+
+
+def israel_time(moment):
+    """A time from a calendar, in Israel time. Without a time zone, it is already Israel time."""
+    zone = ZoneInfo(config.TIMEZONE)
+    return moment.astimezone(zone) if moment.tzinfo else moment.replace(tzinfo=zone)
+
+
+@st.cache_data(ttl=config.CALENDAR_CACHE_SECONDS, show_spinner=False)
+def busy_times(link):
+    """The start and the end of every event in a Google or Apple calendar, from today on.
+
+    Whoever has the link can see the whole calendar. So we never save the link or write it in
+    the log, and we leave out everything else about the events.
+    """
+    link = link.replace("webcal://", "https://")  # Apple's links start with webcal
+    if not re.fullmatch(config.CALENDAR_LINK, link):
+        raise CalendarError(NO_CALENDAR)
+    today = current_time().date()
+    try:
+        answer = requests.get(link, timeout=config.WAIT_SECONDS, allow_redirects=False)
+        answer.raise_for_status()
+        calendar = icalendar.Calendar.from_ical(answer.content)
+        # A weekly lecture is in the calendar only once. This gives us every single one.
+        events = recurring_ical_events.of(calendar, skip_bad_series=True).between(
+            today, today + timedelta(days=config.LOOK_AHEAD_DAYS))
+        return [(israel_time(event.start), israel_time(event.end))
+                for event in events if takes_time(event)]
+    except Exception as error:
+        # Only the kind of error, because its text could show the link
+        logging.warning("Could not read a calendar: %s", type(error).__name__)
+        raise CalendarError(NO_CALENDAR) from None
 
 
 # ---------- Adding rows ----------

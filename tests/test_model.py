@@ -48,6 +48,15 @@ def test_every_course_has_one_name_and_every_degree_has_courses():
     assert config.OTHER_COURSE not in set(courses["course_id"])
 
 
+def test_every_degree_and_every_course_has_one_language():
+    courses = model.load_courses()
+    assert set(courses["language"]) == {"en", "he"}
+    assert (courses.groupby("degree")["language"].nunique() == 1).all()
+    assert (courses.groupby("course_id")["language"].nunique() == 1).all()
+    is_hebrew = courses["degree"].str.contains("[א-ת]")
+    assert (is_hebrew == (courses["language"] == "he")).all()
+
+
 def test_an_empty_sheet_works(tabs):
     tasks = controller.finished_tasks(model.load_plans(), model.load_reports(), test_mode=False)
     plan = {"type_id": "T1", "course_id": "E52"}
@@ -326,3 +335,108 @@ def test_an_error_never_shows_our_key(monkeypatch):
         ask(monkeypatch, post)
     assert error.value.reason == "ConnectionError"
     assert "made-up" not in str(error.value)
+
+
+# ---------- The user's own calendar ----------
+
+CALENDAR = """BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Invented//EN
+BEGIN:VEVENT
+UID:1
+SUMMARY:A lecture every Monday, but not on January 11
+DTSTART;TZID=Asia/Jerusalem:20261019T100000
+DTEND;TZID=Asia/Jerusalem:20261019T130000
+RRULE:FREQ=WEEKLY;UNTIL=20270125T215959Z
+EXDATE;TZID=Asia/Jerusalem:20270111T100000
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:A meeting in UTC, two hours behind Israel
+DTSTART:20270105T080000Z
+DTEND:20270105T090000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:A meeting without a time zone
+DTSTART:20270106T080000
+DTEND:20270106T090000
+END:VEVENT
+BEGIN:VEVENT
+UID:4
+SUMMARY:A birthday
+DTSTART;VALUE=DATE:20270107
+END:VEVENT
+BEGIN:VEVENT
+UID:5
+SUMMARY:A meeting that was cancelled
+DTSTART:20270107T080000Z
+DTEND:20270107T090000Z
+STATUS:CANCELLED
+END:VEVENT
+BEGIN:VEVENT
+UID:6
+SUMMARY:Something the user marked as free
+DTSTART:20270107T080000Z
+DTEND:20270107T090000Z
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR
+""".replace("\n", "\r\n")
+GOOGLE_LINK = "https://calendar.google.com/calendar/ical/me/private-123/basic.ics"
+
+
+def read_calendar(monkeypatch, content=CALENDAR, link=GOOGLE_LINK, status=200):
+    """Read a calendar on January 4, but from a pretend internet. Returns what we asked it for."""
+    asked = []
+
+    def get(address, **options):
+        asked.append((address, options))
+        answer = requests.Response()
+        answer.url, answer.status_code, answer._content = address, status, content.encode()
+        return answer
+
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(model, "current_time", lambda: JAN_4)
+    model.busy_times.clear()
+    try:
+        return asked, model.busy_times(link)
+    except model.CalendarError as error:
+        return asked, error
+
+
+def test_a_calendar_gives_us_the_times_when_the_user_is_busy(monkeypatch):
+    _, times = read_calendar(monkeypatch)
+    assert [f"{start:%d/%m %H:%M} to {end:%H:%M}" for start, end in sorted(times)] == [
+        "04/01 10:00 to 13:00", "05/01 10:00 to 11:00", "06/01 08:00 to 09:00",
+        "18/01 10:00 to 13:00", "25/01 10:00 to 13:00"]
+
+
+@pytest.mark.parametrize("link", [GOOGLE_LINK, "webcal://p12-caldav.icloud.com/published/2/abc"])
+def test_we_open_the_links_of_google_and_apple(monkeypatch, link):
+    [(address, options)], times = read_calendar(monkeypatch, link=link)
+    assert address == link.replace("webcal", "https")
+    assert not options["allow_redirects"]  # the answer can't send us to another address
+    assert len(times) == 5
+
+
+@pytest.mark.parametrize("link", [
+    "", "my calendar", "https://example.com/basic.ics", "http://calendar.google.com/basic.ics",
+    "https://calendar.google.com.example.com/basic.ics", "https://example.com/.icloud.com/abc",
+    "https://calendar.google.com@example.com/abc", "https://example.com\\.icloud.com/abc",
+    "https://example.com/https://calendar.google.com/basic.ics",
+])
+def test_we_never_open_another_link(monkeypatch, link):
+    asked, error = read_calendar(monkeypatch, link=link)
+    assert asked == []
+    assert "Check the link" in str(error)
+
+
+@pytest.mark.parametrize("answer", [
+    {"status": 404}, {"status": 302, "content": ""}, {"content": "<html>A web page</html>"},
+])
+def test_a_calendar_we_cant_read_gets_a_message_without_its_link(monkeypatch, caplog, answer):
+    _, error = read_calendar(monkeypatch, **answer)
+    assert "We can't read your calendar" in str(error)
+    assert "Could not read a calendar" in caplog.text
+    assert "private-123" not in caplog.text + str(error)

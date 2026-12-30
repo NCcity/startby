@@ -5,9 +5,10 @@ They use a pretend sheet and a pretend AI, so they never touch the real ones.
 
 import re
 import sys
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from PIL import Image
@@ -61,6 +62,11 @@ def picture():
 def captions(app):
     """All the small grey texts on the screen."""
     return " ".join(caption.value for caption in app.caption)
+
+
+def press(app, label):
+    """Press the button with this text on it."""
+    return next(button for button in app.button if button.label == label).click().run()
 
 
 def let_the_ai_fail(monkeypatch):
@@ -222,8 +228,11 @@ def english_words(app):
     """The English words on a Hebrew screen that should have a Hebrew version."""
     fields = [*app.button, *app.pills, *app.number_input, *app.date_input, *app.text_input,
               *app.text_area, *app.selectbox, *app.file_uploader, *app.page_link, *app.metric]
-    texts = [all_text(app), *[part.value for part in app.subheader], *[f.label for f in fields]]
-    return set(re.findall("[A-Za-z]{2,}", " ".join(texts))) - {"StartBy", "English", "PDF"}
+    texts = [all_text(app), captions(app), *[part.value for part in app.subheader],
+             *[field.label for field in fields], *[part.label for part in app.expander]]
+    text = re.sub(r"\(https:.*?\)", "", " ".join(texts))  # without the addresses of links
+    names = {"StartBy", "English", "PDF", "Google", "iCal", "iCloud"}
+    return set(re.findall("[A-Za-z]{2,}", text)) - names
 
 
 @pytest.mark.parametrize("screen", ["plan", "report", "my_calendar", "insights"])
@@ -232,7 +241,32 @@ def test_the_hebrew_screens_have_no_english_left(tabs, screen):
 
 
 def test_the_hebrew_answer_has_no_english_left(tabs):
-    assert not english_words(plan_a_task(open_app(lang="he")))
+    app = open_app(lang="he")
+    app.selectbox(key="plan_course").select("H9009")
+    app.pills(key="plan_type").select("T2")
+    app.text_area(key="plan_text").input("1. מצאו את המחיר.")
+    app.date_input(key="plan_deadline").set_value(model.current_time().date())
+    app.number_input(key="plan_hours_per_day").set_value(2)
+    app = press_main_button(app)
+    assert app.metric
+    assert not english_words(app)
+
+
+def is_hebrew(name):
+    return re.search("[א-ת]", name) is not None
+
+
+def test_an_english_screen_has_only_english_degrees_and_courses(tabs):
+    app = open_app()
+    assert not any(is_hebrew(name) for name in app.selectbox(key="degree").options)
+    assert not any(is_hebrew(name) for name in app.selectbox(key="plan_course").options)
+    assert "Calculus I" in app.selectbox(key="plan_course").options
+
+
+def test_a_hebrew_screen_has_only_hebrew_degrees_and_their_courses(tabs):
+    app = open_app(lang="he")
+    assert all(is_hebrew(name) for name in app.selectbox(key="degree").options)
+    assert "Calculus I" not in app.selectbox(key="plan_course").options
 
 
 # ---------- What the browser remembers ----------
@@ -272,6 +306,92 @@ def test_the_browser_brings_back_what_it_kept(monkeypatch):
     app.run()
     assert [options["data"]["save"] for options in given] == [
         None, '{"courses": ["E52"], "calendars": ["ZZZZZ"]}']
+
+
+def test_my_courses_in_the_other_language_stay(tabs):
+    app = open_app()
+    app.multiselect(key="my_courses").select("E52").run()
+    press(app, "עברית")
+    assert app.multiselect(key="my_courses").value == []
+    app.multiselect(key="my_courses").select("H9009").run()
+    assert app.session_state["memory"]["courses"] == ["E52", "H9009"]
+    press(app, "English")
+    assert app.multiselect(key="my_courses").value == ["E52"]
+
+
+# ---------- Free hours from the user's own calendar ----------
+
+LINK = "https://calendar.google.com/calendar/ical/me/private-123/basic.ics"
+
+
+@pytest.fixture
+def own_calendar(monkeypatch):
+    """It is the morning of January 4, and the user's calendar has a shift of 7 hours that day."""
+    def time(hour):
+        return datetime(2027, 1, 4, hour, tzinfo=ZoneInfo("Asia/Jerusalem"))
+
+    def busy_times(link):
+        if link != LINK:
+            raise model.CalendarError(model.NO_CALENDAR)
+        return [(time(9), time(16))]
+
+    monkeypatch.setattr(model, "current_time", lambda: time(7))
+    monkeypatch.setattr(model, "busy_times", busy_times)
+
+
+def connect_calendar(app, link=LINK):
+    app.text_input(key="calendar_link_0").input(link)
+    return press(app, "Connect")
+
+
+def test_a_connected_calendar_fills_in_the_free_hours(tabs, own_calendar):
+    app = connect_calendar(open_app())
+    hours = app.number_input(key="plan_hours_per_day")
+    assert hours.value is None and "Choose the deadline" in captions(app)
+
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 5)).run()
+    assert app.number_input(key="plan_hours_per_day").value == 1.5  # 20% of the 7 free hours
+    assert "about 7 hours of free time a day" in captions(app)
+
+    # With another deadline there is another average: 7 hours on January 4, and 14 on January 5
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 6)).run()
+    assert app.number_input(key="plan_hours_per_day").value == 2
+
+
+def test_connecting_replaces_the_number_but_later_the_users_own_number_stays(tabs, own_calendar):
+    app = open_app()
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 5))
+    app.number_input(key="plan_hours_per_day").set_value(8)
+    connect_calendar(app)
+    assert app.number_input(key="plan_hours_per_day").value == 1.5
+
+    app.number_input(key="plan_hours_per_day").set_value(4).run()
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 6)).run()
+    assert app.number_input(key="plan_hours_per_day").value == 4
+    assert "free time a day" not in captions(app)
+
+
+def test_a_wrong_link_is_not_remembered(tabs, own_calendar):
+    app = connect_calendar(open_app(), "https://example.com/basic.ics")
+    assert "We can't read your calendar" in all_text(app)
+    assert "calendar_links" not in app.session_state["memory"]
+
+
+def test_a_calendar_that_stops_working_gets_a_message(tabs, own_calendar):
+    app = open_app()
+    app.session_state["memory"] = {"calendar_links": ["https://calendar.google.com/an-old-link"]}
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 5)).run()
+    assert "We can't read your calendar" in captions(app)
+    assert app.number_input(key="plan_hours_per_day").value is None
+
+
+def test_a_calendar_can_be_disconnected(tabs, own_calendar):
+    app = connect_calendar(open_app())
+    assert app.session_state["memory"]["calendar_links"] == [LINK]
+    assert app.expander[-1].label == "Connected calendars: 1"
+    press(app, "Disconnect")
+    assert app.session_state["memory"]["calendar_links"] == []
+    assert app.expander[-1].label == "Fill it in from my calendar"
 
 
 # ---------- Reporting ----------
@@ -365,9 +485,9 @@ def test_an_unknown_code_gets_a_message(tabs):
 
 # ---------- Insights ----------
 
-def save_reports(count):
+def save_reports(count, course_id="E52"):
     """Save finished tasks of 2 hours that really took 4 hours."""
-    plan = {"type_id": "T1", "course_id": "E52", "estimated_hours": 2, "is_retro": True,
+    plan = {"type_id": "T1", "course_id": course_id, "estimated_hours": 2, "is_retro": True,
             "source": "web"}
     for _ in range(count):
         model.save_past_task(plan, {"actual_hours": 4, "on_time": True, "source": "web"})
@@ -387,6 +507,16 @@ def test_five_reports_show_the_averages(tabs):
     app.segmented_control[0].select("By course").run()
     assert app.table[0].value.to_dict("records") == [
         {"By course": "Calculus I", "Estimated": 2.0, "Actual": 4.0}]
+
+
+def test_insights_shows_the_courses_in_the_users_language(tabs):
+    save_reports(5)
+    save_reports(2, course_id="H9009")
+    app = open_app("insights")
+    assert app.metric[0].value == "7"
+    app.segmented_control[0].select("By course").run()
+    assert list(app.table[0].value["By course"]) == ["Calculus I"]
+    assert "2 reports about courses in the other language" in captions(app)
 
 
 # ---------- Updating the app ----------

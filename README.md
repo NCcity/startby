@@ -16,8 +16,8 @@ wake it.
 
 | File | Part | What it does |
 |---|---|---|
-| `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI |
-| `controller.py` | Controller | Adds up and corrects the estimate, finds the start date, fills the calendars, checks what users type |
+| `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI, reads a connected calendar |
+| `controller.py` | Controller | Adds up and corrects the estimate, counts free hours, finds the start date, fills the calendars, checks what users type |
 | `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`. `common.py` holds the parts they share, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
 | `pictures/` | View | The drawings of our clock |
 | `app.py` | | Starts the app and handles the navigation |
@@ -44,10 +44,15 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    factor. Then the reports from the same course correct it, so they count the most. With only a
    few reports the factor changes slowly.
 3. **The start date.** The expected hours divided by the free hours a day, rounded up, give the
-   work days. We count them back from the deadline and keep one spare day.
+   work days. We count them back from the deadline and keep one spare day. The user types the free
+   hours, or connects a calendar. Then the app looks at every day until the deadline, from 8:00 to
+   22:00, leaves out each half hour that has an event, and counts 20% of the rest for this task.
+   The 20% is our own choice. In a normal week it gives about 2 hours a day. In an
+   [American survey](https://nsse.indiana.edu/research/annual-results/2022/access/s1.fig2.html),
+   students studied about 15 hours a week for all their courses together.
 4. **The calendar.** The expected hours are spread evenly over the days from the start date to the
    last work day. One button opens Google Calendar with the work days filled in, and another one
-   makes a file for Apple Calendar. The app can't see anybody's own calendar.
+   makes a file for Apple Calendar.
 
 If no AI answers, the app says so and keeps what the user typed. It never makes up an estimate.
 
@@ -68,6 +73,11 @@ There is no login. The user's own browser remembers their courses of this semest
 their tasks. So the courses are one tap away, and the screens **Report time** and **Calendar** show
 the user's own tasks. On another phone or computer, a plan code brings the tasks there. Safari on
 an iPhone may forget them after a week without a visit, and then a plan code helps too.
+
+To connect a calendar, the user pastes its private link, which Google Calendar and Apple Calendar
+offer in their settings. Whoever has this link can see the whole calendar, so it stays in the
+user's own browser. The app uses it to read when the events start and end. It never writes the link
+or the events in our sheet or in its log.
 
 Anyone who has a plan code can open its calendar. The codes are public in `data/plans.csv`, but a
 calendar shows only task types, courses, dates and hours, and never who made it.
@@ -95,8 +105,12 @@ the newest yearbooks and course lists we found on runi.ac.il, from 2024-25 to 20
 - Entrepreneurship and sustainability in English is missing. We found no list of its courses.
 - A course that is taught in both languages is two courses here, one in English and one in Hebrew.
 
-To add a course, add a row with its degree, a new `course_id` and its name. Never change a
-`course_id`, because the saved plans use it.
+An English screen shows only the 10 English degrees and their 316 courses, and a Hebrew screen only
+the 21 Hebrew degrees and their 515 courses. Some courses of the Hebrew degrees have an English
+name, such as Machine Learning.
+
+To add a course, add a row with its degree, its language (`en` or `he`), a new `course_id` and its
+name. Never change a `course_id`, because the saved plans use it.
 
 ## The analysis
 
