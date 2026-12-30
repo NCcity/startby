@@ -67,7 +67,7 @@ def test_planning_a_task_shows_a_start_date_and_a_code(tabs):
 
 
 def test_the_answer_shows_the_time_of_every_question(tabs, monkeypatch):
-    question = make_question("medium", words_to_read=900, lecturer_minutes=10, words_to_write=56,
+    question = make_question("medium", words_to_read=900, lecturer_minutes=10, words_to_write=110,
                              name="<2>", work="Show that a < b", steps="Try c > a")
     monkeypatch.setattr(model, "read_assignment", lambda **assignment: [question])
     app = plan_a_task(open_app())

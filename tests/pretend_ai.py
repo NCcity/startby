@@ -1,11 +1,12 @@
 """Pretend answers of the AI for the tests, so they never ask the real one."""
 
 
-def make_question(level="easy", words_to_read=0, lecturer_minutes=0, words_to_write=0, **texts):
-    """One question the way the AI describes it."""
-    return {"name": "1", "work": "Find the price", "steps": "Solve it", **texts,
-            "level": level, "words_to_read": words_to_read,
-            "lecturer_minutes": lecturer_minutes, "words_to_write": words_to_write}
+def make_question(level="easy", **changes):
+    """One question the way the AI describes it. The changes replace some of its fields."""
+    question = {"name": "1", "work": "Find the price", "steps": "Solve it", "level": level,
+                "words_to_read": 0, "lecturer_minutes": 0, "words_to_write": 0,
+                "text": "short answer"}
+    return {**question, **changes}
 
 
 # Two questions, for 4 hours together

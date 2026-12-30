@@ -187,15 +187,18 @@ def test_evidence_levels(report_count, level):
 
 # ---------- The estimate ----------
 
-@pytest.mark.parametrize("level, minutes", [
-    ("easy", {"Reading": 2, "Working it out": 10, "Trial and error": 10, "Writing": 16}),
-    ("medium", {"Reading": 3, "Working it out": 10, "Trial and error": 20, "Writing": 30}),
-    ("hard", {"Reading": 4, "Working it out": 10, "Trial and error": 30, "Writing": 50}),
+@pytest.mark.parametrize("level, text, minutes", [
+    ("easy", "short answer", [2, 10, 10, 16]),  # 500 / 250, 10, 10 * 2 - 10, and 84 / 5.5
+    ("medium", "short answer", [3, 10, 20, 16]),
+    ("hard", "essay", [4, 10, 30, 30]),
 ])
-def test_the_same_work_takes_longer_if_it_is_harder(level, minutes):
-    question = make_question(level, words_to_read=500, lecturer_minutes=10, words_to_write=84)
-    assert controller.question_parts(question) == minutes
-    assert controller.question_minutes(question) == sum(minutes.values())
+def test_the_minutes_for_each_part_of_a_question(level, text, minutes):
+    question = make_question(level, words_to_read=500, lecturer_minutes=10, words_to_write=84,
+                             text=text)
+    parts = controller.question_parts(question)
+    assert list(parts) == ["Reading", "Working it out", "Trial and error", "Writing"]
+    assert list(parts.values()) == minutes
+    assert controller.question_minutes(question) == sum(minutes)
 
 
 @pytest.mark.parametrize("lecturer_minutes, hours", [

@@ -48,8 +48,8 @@ def round_up(number):
 def question_parts(question):
     """The minutes an average student needs for each part of the work on one question.
 
-    The AI told us how much work it is, and how hard. A student who finds it hard is slower.
-    A lecturer makes no mistakes, so what a student needs on top is trial and error.
+    The AI told us how hard the question is, and how much work. A lecturer makes no mistakes, so
+    what a student needs on top of the lecturer's time is trial and error.
     """
     level = question["level"]
     lecturer_minutes = question["lecturer_minutes"]
@@ -57,7 +57,7 @@ def question_parts(question):
         "Reading": question["words_to_read"] / config.READING_SPEED[level],
         "Working it out": lecturer_minutes,
         "Trial and error": lecturer_minutes * (config.STUDENT_FACTOR[level] - 1),
-        "Writing": question["words_to_write"] / config.WRITING_SPEED[level],
+        "Writing": question["words_to_write"] / config.WRITING_SPEED[question["text"]],
     }
     return {name: round_up(minutes) for name, minutes in parts.items()}
 

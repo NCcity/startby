@@ -37,11 +37,12 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    need to work it out. The number of questions or pages does not count, only the work in them.
    Then `controller.py` turns this work into minutes and adds them up:
 
-   | Part of the work | Easy | Medium | Hard |
-   |---|---|---|---|
-   | Reading | 250 words a minute | 180 | 130 |
-   | Working it out, with trial and error | 2 times as long as a lecturer | 3 times | 4 times |
-   | Writing, with planning and correcting | 5.5 words a minute | 2.8 | 1.7 |
+   | Part of the work | Its minutes |
+   |---|---|
+   | Reading | The words to read, at 250, 180 or 130 words a minute for an easy, medium or hard question |
+   | Working it out | The time a lecturer needs |
+   | Trial and error | What a student needs on top: 2, 3 or 4 times as long as a lecturer in total, for an easy, medium or hard question |
+   | Writing | The words to write, at 5.5 words a minute for a short answer and 2.8 for an essay |
 
 2. **The correction.** Every report has a ratio: the real hours divided by the estimated hours. We
    use the reports of the same task type. First the reports from other courses move the starting
@@ -60,8 +61,8 @@ The numbers in the table come from two universities:
 
 - The reading and writing speeds are from the
   [Workload Estimator](https://cat.wfu.edu/resources/workload/estimationdetails/) of Wake Forest
-  University. It expects 45 minutes for 250 words of a student's own thoughts, and 1.5 to 2.5 hours
-  if the text has to make an argument. The writing speeds rest on only one study.
+  University. It expects 45 minutes for 250 words of a student's own thoughts, and at least 1.5
+  hours if the text has to make an argument. The writing speeds rest on only one study.
 - The comparison with a lecturer is from
   [Carnegie Mellon University](https://www.cmu.edu/teaching/solveproblem/strat-poorexam/poorexam-03.html).
   Its advice is about exams: at least double the lecturer's time, and 3 or 4 times for first-year

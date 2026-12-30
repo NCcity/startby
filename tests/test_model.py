@@ -244,6 +244,7 @@ def test_if_every_ai_is_busy_we_get_the_reason(monkeypatch):
 @pytest.mark.parametrize("answer", [
     "Hi", "{}", '{"questions": [{"name": "1", "level": "easy"}]}',
     json.dumps({"questions": [make_question("impossible")]}),
+    json.dumps({"questions": [make_question(text="poem")]}),
 ])
 def test_a_strange_answer_of_the_ai_is_an_error(monkeypatch, answer):
     with pytest.raises(model.AIError, match="try again"):

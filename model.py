@@ -200,6 +200,9 @@ QUESTION_FIELDS = {
                          "Not the reading, and not the writing of text"},
     "words_to_write": {"type": "integer", "description": "Words of text in the answer, such as "
                        "explanations or an essay. Calculations and code don't count"},
+    "text": {"type": "string", "enum": list(config.WRITING_SPEED), "description": "essay: a part "
+             "of an essay, a report or another long text that needs planning, drafting and "
+             "correcting. short answer: everything else"},
 }
 
 # What an answer must look like: a list of questions with these fields
@@ -235,8 +238,9 @@ def first_answer(request):
 
 
 def is_complete(question):
-    """Did the AI fill in all the fields that we need?"""
-    return set(QUESTION_FIELDS) <= set(question) and question["level"] in config.STUDENT_FACTOR
+    """Did the AI fill in all the fields, with words that we know?"""
+    return (set(QUESTION_FIELDS) <= set(question) and question["level"] in config.STUDENT_FACTOR
+            and question["text"] in config.WRITING_SPEED)
 
 
 def read_assignment(pdf, text, about, language):
