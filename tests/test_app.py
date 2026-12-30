@@ -18,6 +18,7 @@ from PIL import Image
 from streamlit.testing.v1 import AppTest
 
 import config
+import google_account
 import model
 from pretend_ai import make_question
 from pretend_google import PretendGoogle, make_event
@@ -953,12 +954,16 @@ def test_insights_shows_the_courses_in_the_users_language(tabs):
 
 # ---------- Updating the app ----------
 
-@pytest.mark.parametrize("loaded_at, loads_again", [(config.LOADED_AT, False), (0, True)])
-def test_the_app_loads_our_files_again_after_an_update(monkeypatch, loaded_at, loads_again):
-    for name in ["config", "controller", "google_account", "model", "views", "views.common",
-                 "views.hebrew", "views.memory", "views.sign_in", "views.times"]:
-        if name in sys.modules:
-            monkeypatch.setitem(sys.modules, name, sys.modules[name])  # put it back afterwards
-    monkeypatch.setattr(config, "LOADED_AT", loaded_at)
+@pytest.mark.parametrize("file, name, value, loads_again", [
+    (config, "LOADED_AT", config.LOADED_AT, False),
+    (config, "LOADED_AT", 0, True),  # our files changed after that
+    (google_account, "config", "an older config", True),  # Streamlit missed this file
+])
+def test_the_app_loads_our_files_again_after_an_update(monkeypatch, file, name, value,
+                                                       loads_again):
+    for ours in list(sys.modules):
+        if ours in ["config", "controller", "google_account", "model"] or ours.startswith("views"):
+            monkeypatch.setitem(sys.modules, ours, sys.modules[ours])  # put it back afterwards
+    monkeypatch.setattr(file, name, value)
     AppTest.from_file("../app.py", default_timeout=10).run()
     assert (sys.modules["model"] is not model) == loads_again

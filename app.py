@@ -16,17 +16,23 @@ import config
 FOLDER = Path(__file__).parent
 
 
+def is_old(name):
+    """Does this file still use an older config? Then it was loaded before the last update."""
+    return getattr(sys.modules.get(name), "config", config) is not config
+
+
 def forget_old_files():
     """After an update of the app, forget our old files, so the imports below load the new ones.
 
-    Streamlit does this itself, but only while somebody has the app open. Otherwise it keeps old
-    files in memory, and the app breaks because old and new files don't fit together.
+    Streamlit does this itself, but not always. It keeps old files in memory while nobody has the
+    app open, and it can miss a file that is new. Then the app breaks, because old and new files
+    don't fit together.
     """
-    files = [*FOLDER.glob("*.py"), *FOLDER.glob("views/*.py")]
-    last_change = max(file.stat().st_mtime for file in files)
-    if last_change > config.LOADED_AT:
-        for name in ["config", "controller", "google_account", "model", "views", "views.common",
-                     "views.hebrew", "views.memory", "views.sign_in", "views.times"]:
+    files = {file.stem: file for file in FOLDER.glob("*.py")}
+    files |= {f"views.{file.stem}": file for file in FOLDER.glob("views/*.py")}
+    last_change = max(file.stat().st_mtime for file in files.values())
+    if last_change > config.LOADED_AT or any(is_old(name) for name in files):
+        for name in ["views", *files]:
             sys.modules.pop(name, None)
 
 
