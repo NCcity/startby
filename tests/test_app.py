@@ -9,7 +9,6 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import config
@@ -285,8 +284,5 @@ def test_the_app_loads_our_files_again_after_an_update(monkeypatch, loaded_at, l
         if name in sys.modules:
             monkeypatch.setitem(sys.modules, name, sys.modules[name])  # put it back afterwards
     monkeypatch.setattr(config, "LOADED_AT", loaded_at)
-    forgotten = []
-    monkeypatch.setattr(st.cache_data, "clear", lambda: forgotten.append("answers of the AI"))
     AppTest.from_file("../app.py", default_timeout=10).run()
     assert (sys.modules["model"] is not model) == loads_again
-    assert bool(forgotten) == loads_again

@@ -179,12 +179,17 @@ def refusal(message):
     return PretendAnswer({"error": {"code": 503, "message": message}})
 
 
+@pytest.fixture(autouse=True)
+def forget_the_answers():
+    """The answers of the pretend AI from other tests."""
+    model.first_answer.clear()
+
+
 def ask(monkeypatch, post, pdf=None, text="1. Find the price."):
     """Read an assignment, but call the function post instead of Google."""
     monkeypatch.setattr(model.st, "secrets", {"gemini_key": "made-up"})
     monkeypatch.setattr(config, "AI_PAUSE_SECONDS", 0)
     monkeypatch.setattr(requests, "post", post)
-    read_assignment.clear()
     return read_assignment(pdf=pdf, text=text, about="Problem set, Calculus I", language="English")
 
 
@@ -233,6 +238,24 @@ def test_if_every_ai_is_busy_we_get_the_reason(monkeypatch):
 def test_a_strange_answer_of_the_ai_is_an_error(monkeypatch, answer):
     with pytest.raises(model.AIError, match="try again"):
         ask(monkeypatch, lambda *args, **options: answer_with(answer))
+
+
+def test_we_ask_again_only_when_something_changed(monkeypatch):
+    answers = iter(["a broken answer", GOOD_ANSWER, GOOD_ANSWER])
+
+    def post(*args, **options):
+        return answer_with(next(answers))
+
+    with pytest.raises(model.AIError):
+        ask(monkeypatch, post)
+    ask(monkeypatch, post)  # the first answer was broken, so this asks again
+    ask(monkeypatch, post)  # the same assignment, so this remembers the answer
+    assert len(list(answers)) == 1
+
+    answers = iter([GOOD_ANSWER])
+    monkeypatch.setattr(config, "AI_ROLE", "Other instructions")
+    ask(monkeypatch, post)  # the AI has new instructions, so this asks again
+    assert list(answers) == []
 
 
 def test_a_text_without_questions_gets_its_own_message(monkeypatch):

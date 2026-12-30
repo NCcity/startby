@@ -21,14 +21,12 @@ def forget_old_files():
 
     Streamlit does this itself, but only while somebody has the app open. Otherwise it keeps old
     files in memory, and the app breaks because old and new files don't fit together.
-    We also forget the answers of the AI, because it may have new instructions now.
     """
     files = [*FOLDER.glob("*.py"), *FOLDER.glob("views/*.py")]
     last_change = max(file.stat().st_mtime for file in files)
     if last_change > config.LOADED_AT:
         for name in ["config", "controller", "model", "views", "views.common", "views.hebrew"]:
             sys.modules.pop(name, None)
-        st.cache_data.clear()
 
 
 forget_old_files()

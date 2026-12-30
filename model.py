@@ -204,37 +204,26 @@ AI_ANSWER = {
 }
 
 
-def ask_gemini(ai_model, parts):
-    """Send the parts of our question to one of Google's AIs. Returns Google's whole answer."""
+def ask_gemini(ai_model, request):
+    """Send our request to one of Google's AIs. Returns Google's whole answer."""
     address = f"https://generativelanguage.googleapis.com/v1beta/models/{ai_model}:generateContent"
-    response = requests.post(
-        address,
-        headers={"x-goog-api-key": st.secrets["gemini_key"].strip()},
-        json={
-            "systemInstruction": {"parts": [{"text": config.AI_ROLE}]},
-            "contents": [{"parts": parts}],
-            "generationConfig": {
-                "thinkingConfig": {"thinkingLevel": "MEDIUM"},  # think before you answer
-                "responseMimeType": "application/json",
-                "responseJsonSchema": AI_ANSWER,
-            },
-        },
-        timeout=config.AI_WAIT_SECONDS,
-    )
+    key = st.secrets["gemini_key"].strip()
+    response = requests.post(address, headers={"x-goog-api-key": key}, json=request,
+                             timeout=config.AI_WAIT_SECONDS)
     return response.json()
 
 
-def first_answer(parts):
+@st.cache_data(max_entries=100, show_spinner=False)  # the same request gets the same answer
+def first_answer(request):
     """Ask Google's AIs one after the other, until one of them answers. Returns its text."""
     for ai_model in config.AI_MODELS:
-        answer = ask_gemini(ai_model, parts)
+        answer = ask_gemini(ai_model, request)
         if "error" not in answer:
             return answer["candidates"][0]["content"]["parts"][0]["text"]
         time.sleep(config.AI_PAUSE_SECONDS)
     raise AIError(NO_ANSWER, answer["error"]["message"])
 
 
-@st.cache_data(max_entries=100, show_spinner=False)  # the same assignment gets the same answer
 def read_assignment(pdf, text, about, language):
     """The questions of an assignment, with the steps and the minutes of an average student.
 
@@ -248,13 +237,23 @@ def read_assignment(pdf, text, about, language):
     if text:
         parts.append({"text": f"<assignment>\n{text}\n</assignment>"})
 
+    request = {
+        "systemInstruction": {"parts": [{"text": config.AI_ROLE}]},
+        "contents": [{"parts": parts}],
+        "generationConfig": {
+            "thinkingConfig": {"thinkingLevel": "MEDIUM"},  # think before you answer
+            "responseMimeType": "application/json",
+            "responseJsonSchema": AI_ANSWER,
+        },
+    }
     try:
-        questions = json.loads(first_answer(parts))["questions"]
+        questions = json.loads(first_answer(request))["questions"]
         minutes = sum(question["minutes"] for question in questions)
     except AIError:
         raise
     except Exception as error:
         logging.exception("The AI gave no estimate")
+        first_answer.clear(request)  # forget a broken answer, so the next try asks again
         # Only the kind of error, because its text could show our key
         raise AIError(NO_ANSWER, type(error).__name__) from error
 
