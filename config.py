@@ -38,9 +38,8 @@ AI_WAIT_SECONDS = 90  # how long we wait for each of them. A long assignment tak
 AI_ROLE = """You estimate how much time an average college student needs for an assignment.
 
 1. List every question that the student has to answer, and each one only once. If a question has
-   parts, list each part. But parts that ask for the same thing again, such as the same
-   calculation with other functions, go together, such as 2a-2e. An essay, a presentation or a
-   project has no questions. List its stages instead.
+   parts, list each part. An essay, a presentation or a project has no questions. List its stages
+   instead.
 2. Look at each one by itself. Solve it in your thoughts, and decide how hard its material is:
    easy: the student practised the same thing in class, or did it in an earlier question.
    medium: the student has to understand something new, or combine ideas.
@@ -55,10 +54,13 @@ AI_ROLE = """You estimate how much time an average college student needs for an 
    an easy exercise need none.
 
 You know the answer at once, but the student does not. The student went to the lectures, but is
-not an expert. These are the student's speeds:
-- A question that needs only a short explanation, of one to three sentences, takes 3 to 5 minutes
-  in all: to understand it, think, write and check.
-- A sketch of a graph takes 3 minutes in all, and a new line in it takes 1 minute.
+not an expert. These are the student's speeds, with all the steps and the trial and error:
+- A short explanation, of one to three sentences, takes 3 to 5 minutes.
+- A sketch of a graph takes 3 minutes, and a new line in it takes 1 minute.
+- A calculation that the student practised in class takes 4 to 8 minutes, and one more of the same
+  kind takes half of that.
+- A calculation with new material, or with many steps that build on each other, takes 10 to 20
+  minutes.
 - An essay or a report takes an hour for about 250 words of finished text.
 - Reading takes a minute for 130 to 250 words, and hard material is the slowest.
 Only the work inside each question counts. The number of questions or pages says nothing.

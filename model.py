@@ -202,7 +202,7 @@ NO_ANSWER = "The AI can't read the assignment right now. Please try again in a m
 
 # What we want to know about each question. The AI fills in the fields in this order.
 QUESTION_FIELDS = {
-    "name": {"type": "string", "description": "The number of the question, such as 2b or 2a-2e"},
+    "name": {"type": "string", "description": "The number of the question, such as 2b"},
     "work": {"type": "string", "description": "What to do, in 3 to 8 words"},
     "level": {"type": "string", "enum": config.LEVELS},
     "steps": {"type": "array", "items": {
