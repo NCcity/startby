@@ -349,10 +349,19 @@ def test_the_browser_keeps_a_new_task_at_once(tabs, browser):
 
 
 def test_two_open_tabs_do_not_delete_what_the_other_one_remembers(tabs, browser):
+    browser["courses"] = ["E5706"]
     first, second = open_app(), open_app()
     second.multiselect(key="my_courses").select("E52").run()
+    first.pills(key="plan_my_course").select("search").run()
     plan_a_task(first)
-    assert browser["courses"] == ["E52"] and len(browser["calendars"]) == 1
+    assert browser["courses"] == ["E5706", "E52"] and len(browser["calendars"]) == 1
+
+
+def test_a_quick_choice_counts_more_than_what_the_browser_kept(browser, tabs):
+    browser["courses"] = ["E5706"]
+    app = AppTest.from_file("../app.py", default_timeout=10).run()  # the browser did not answer yet
+    app.multiselect(key="my_courses").select("E52").run()
+    assert app.session_state["memory"]["courses"] == ["E52"]
 
 
 def test_a_link_from_a_calendar_keeps_the_tasks_that_are_already_here(tabs, browser):
@@ -565,7 +574,7 @@ def test_when_the_planned_times_are_over_the_user_can_choose_a_new_day(tabs, mon
 
     set_clock(monkeypatch, day=6, hour=18)
     app.run()
-    assert not time_buttons(app)
+    assert not time_buttons(app) and "Tap a time" not in all_text(app)
     assert app.date_input[0].value is None
     assert "The planned times are over" in captions(app)
     app.date_input[0].set_value(date(2027, 1, 6)).run()
@@ -593,6 +602,21 @@ def test_a_free_day_at_the_end_moves_the_start_date(tabs, own_calendar):
     assert time_buttons(app) == ["19:30 to 21:00", "17:00 to 19:30"]
     app.date_input[0].set_value(date(2027, 1, 5)).run()
     assert time_buttons(app) == ["17:00 to 21:00"]
+
+
+def test_if_there_is_no_free_time_we_look_again_later(tabs, own_calendar, monkeypatch):
+    app = connect_calendar(open_app())
+    a_week = tuple(datetime(2027, 1, day, tzinfo=ZoneInfo("Asia/Jerusalem")) for day in (4, 11))
+    monkeypatch.setattr(model, "busy_times", lambda link: [a_week])
+    app = plan_a_task(app, days_until_deadline=3)
+    assert "Some of the work does not fit into your free time" in all_text(app)
+    app.switch_page("views/my_calendar.py").run()
+    assert not app.expander and not time_buttons(app)
+
+    monkeypatch.setattr(model, "busy_times", lambda link: [])  # the user moved something
+    app.run()
+    assert "Some of the work does not fit" not in all_text(app)
+    assert time_buttons(app) == ["17:00 to 18:30", "17:00 to 18:30", "17:00 to 18:00"]
 
 
 def test_the_old_times_of_a_task_are_not_in_the_way_of_its_new_ones(tabs, own_calendar, monkeypatch):
