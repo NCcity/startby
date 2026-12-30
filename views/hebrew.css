@@ -1,0 +1,43 @@
+/* Hebrew goes from right to left. Streamlit is made for left to right, so we turn some parts. */
+
+.stMainBlockContainer {
+    direction: rtl;
+}
+
+.stMainBlockContainer .stElementContainer {
+    text-align: start;
+}
+
+/* The buttons of a choice, and the switch: mirror them, and then turn the text back. */
+.stButtonGroup [role="radiogroup"], .stCheckbox label > div:not([data-testid]) {
+    direction: ltr;
+    transform: scaleX(-1);
+}
+
+.stButtonGroup [role="radiogroup"] button > div {
+    direction: rtl;
+    transform: scaleX(-1);
+}
+
+/* Charts and dates stay left to right. The date starts at the right side of its field. */
+.stVegaLiteChart, .stDateInput [role="group"] {
+    direction: ltr;
+}
+
+.stDateInput [role="group"] {
+    justify-content: flex-end;
+}
+
+.stTable th, .stTable td {
+    text-align: start !important;
+}
+
+/* Streamlit has no Hebrew text for the upload button. */
+.stFileUploader button p {
+    font-size: 0;
+}
+
+.stFileUploader button p::after {
+    content: "בחירת קובץ";
+    font-size: 0.875rem;
+}

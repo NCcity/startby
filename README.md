@@ -1,11 +1,12 @@
 # StartBy
 
 StartBy tells a student how long an assignment will really take, and the latest day to start.
-It corrects the student's own estimate using anonymous reports from other students.
+The estimate can come from the student, or from the PDF of the assignment. The app corrects it
+using anonymous reports from other students, and shows the work days in a calendar.
 
 Our final project for the course Computational Thinking and Programming.
 
-**The live app:** <https://startby-app.streamlit.app>
+**The live app:** <https://startby-app.streamlit.app>, or [in Hebrew](https://startby-app.streamlit.app/?lang=he)
 
 If nobody opens the app for 12 hours, it goes to sleep. Click **Yes, get this app back up!** to
 wake it.
@@ -14,13 +15,41 @@ wake it.
 
 | File | Part | What it does |
 |---|---|---|
-| `model.py` | Model | Reads and adds rows in the Google Sheet |
-| `controller.py` | Controller | Corrects the estimate, finds the start date, checks what users type |
-| `views/` | View | The three screens: `plan.py`, `report.py` and `insights.py`. `common.py` holds the parts they share |
+| `model.py` | Model | Reads and adds rows in the Google Sheet, reads a PDF, asks the AI |
+| `controller.py` | Controller | Makes and corrects the estimate, finds the start date, fills the calendar, checks what users type |
+| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`. `common.py` holds the parts they share, and `hebrew.py` the Hebrew texts |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
 | `tests/` | | Checks for the controller, the model and the screens |
-| `docs/` | | The algorithm, our logs and the submission material |
+| `docs/` | | The algorithm, our logs, two sample assignments and the submission material |
+
+## How it calculates
+
+The code is in `controller.py`, in this order. All the numbers are in `config.py`.
+
+1. **The correction.** Every report has a ratio: the real hours divided by the estimated hours. We
+   use reports of the same task type whose estimate was made in the same way (by the student, or
+   from a PDF). First the reports from other subjects move the starting factor. Then the reports
+   from the same subject correct it, so they count the most. With only a few reports the factor
+   changes slowly.
+2. **An estimate from a PDF.** We count the questions and the pages. A question with parts a, b
+   and c counts as three. Each task type has hours to get started, hours for a question and hours
+   for a page. These are our first guess, and the reports correct them. If the AI is on, it reads
+   the text and gives a second estimate, and we take the average of the two. If it doesn't
+   answer, we use our counting alone.
+3. **The start date.** The expected hours divided by the free hours a day, rounded up, give the
+   work days. We count them back from the deadline and keep one spare day.
+4. **The calendar.** The expected hours are spread evenly over the days from the start date to the
+   last work day. Every plan code opens the calendar that its task is in, so there is no login.
+
+## What we save
+
+Only numbers and choices from a list: no names, no emails, no course names and no files. If the
+AI is on, the text of the PDF goes to Google, and Google may use it to improve its products. The
+app says so next to the switch, and the switch can be turned off.
+
+To try the PDF estimate, use one of our invented assignments:
+[English](docs/sample_assignment_en.pdf) or [Hebrew](docs/sample_assignment_he.pdf).
 
 ## Run it on your computer
 
@@ -60,6 +89,8 @@ block it. It is free, and it does not need a payment card or the free trial.
 7. Copy `.streamlit/secrets.toml.example`, name the copy `secrets.toml`, and paste in the sheet's
    link and everything from the key file.
 
+If we add a field to a table, the app adds the new heading to the sheet by itself.
+
 **If step 5 says that key creation is disabled:** Google gives new accounts their own
 "organization", which blocks keys by default. If the organization is your own (its name is
 usually your username followed by `-org`), you can allow keys for this one project:
@@ -82,6 +113,19 @@ the key leaks, delete it in the **Keys** tab and create a new one.
 To check the connection, run this. It should print the five task types:
 
     python -c "import model; print(model.load_task_types())"
+
+## Connect the AI (optional)
+
+Without this step the app estimates a PDF by counting alone, and doesn't show the AI switch.
+
+1. Open <https://aistudio.google.com/api-keys> with a personal Google account and click
+   **Create API key**. Create a new project for it, for example `StartBy AI`.
+2. Check that the project shows the free tier. **Tier 1** means that a billing account is
+   connected to the project, and then Google can charge for it.
+3. Add the key to `secrets.toml` and to the app's Secrets box, as in
+   `.streamlit/secrets.toml.example`. Keep it secret, like the other key.
+
+The free tier has a daily limit. After it, the app goes on with our counting alone.
 
 ## Put the app online
 

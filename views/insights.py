@@ -7,51 +7,67 @@ import config
 import controller
 import model
 from views import common
+from views.common import count, say
 
-task_types = common.get_task_types()
+state = st.session_state
 
+BY_TYPE = "By task type"
+BY_SUBJECT = "By subject"
+
+common.load_lists()
 try:
     tasks = common.finished_tasks()
 except model.SheetError as error:
-    st.error(str(error))
+    st.error(say(str(error)))
     st.stop()
 
-st.title("What the reports say")
+st.title(say("What the reports say"))
 
 if len(tasks) < config.MIN_INSIGHT_REPORTS:
-    st.write(f"We have {common.count(len(tasks), 'report')} so far. "
-             f"The chart appears when there are {config.MIN_INSIGHT_REPORTS}. "
-             "You can add one under **Report time**.")
+    st.write(say("We have {reports} so far. The chart appears when there are {needed}. "
+                 "You can add one under **Report time**.",
+                 reports=count(len(tasks), "report"), needed=config.MIN_INSIGHT_REPORTS))
     st.stop()
 
-st.metric("Reports", len(tasks))
+st.metric(say("Reports"), len(tasks))
+st.subheader(say("Average hours"))
+choice = st.segmented_control(say("How do you want to group them?"), [BY_TYPE, BY_SUBJECT],
+                              default=BY_TYPE, format_func=say, size="large", required=True,
+                              label_visibility="collapsed")
+if choice == BY_TYPE:
+    summary = controller.summary_by("type_id", tasks)
+    summary["Name"] = summary["type_id"].map(common.type_names())
+else:
+    summary = controller.summary_by("subject_id", tasks)
+    summary["Name"] = summary["subject_id"].map(common.subject_names())
 
-summary = controller.summary_by_type(tasks, task_types)
-summary = summary.rename(columns={
-    "name": "Task type", "report_count": "Reports",
-    "estimated_hours": "Estimated", "actual_hours": "Actual"})
+estimated, actual = say("Estimated"), say("Actual")
+summary = summary.rename(columns={"estimated_hours": estimated, "actual_hours": actual})
 
 # The chart needs one row for each bar: Estimated and Actual under each other.
-bars = summary.melt(id_vars=["Task type", "Reports"], value_vars=["Estimated", "Actual"],
+bars = summary.melt(id_vars=["Name", "report_count"], value_vars=[estimated, actual],
                     var_name="Hours", value_name="Average")
-bars["Label"] = bars["Task type"] + "|" + bars["Reports"].map(
-    lambda reports: common.count(reports, "report"))
+bars["Reports"] = bars["report_count"].map(lambda reports: count(reports, "report"))
+mark = "\u200f" if state.hebrew else ""  # invisible, keeps a number before its Hebrew word
+bars["Label"] = bars["Name"] + "|" + mark + bars["Reports"]
 
 chart = alt.Chart(bars).mark_bar(cornerRadiusEnd=4).encode(
     # The | in a label starts a new line, so the names fit on a phone.
     y=alt.Y("Label", sort=None, title=None,
             axis=alt.Axis(labelExpr="split(datum.label, '|')", labelLimit=170)),
-    yOffset=alt.YOffset("Hours", sort=["Estimated", "Actual"]),
-    x=alt.X("Average", title="Average hours"),
-    color=alt.Color("Hours", title=None, legend=alt.Legend(orient="top"), scale=alt.Scale(
-        domain=["Estimated", "Actual"], range=[config.ESTIMATE_COLOR, config.ACTUAL_COLOR])),
-    tooltip=["Task type", "Hours", alt.Tooltip("Average", format=".1f"), "Reports"],
+    yOffset=alt.YOffset("Hours", sort=[estimated, actual]),
+    x=alt.X("Average", title=say("Average hours"), axis=alt.Axis(tickMinStep=1)),
+    color=alt.Color("Hours", title=None, legend=alt.Legend(orient="top", columns=1),
+                    scale=alt.Scale(domain=[estimated, actual],
+                                    range=[config.ESTIMATE_COLOR, config.ACTUAL_COLOR])),
+    tooltip=[alt.Tooltip("Name", title=say(choice)), alt.Tooltip("Hours", title=say("Hours")),
+             alt.Tooltip("Average", title=say("Average hours"), format=".1f"),
+             alt.Tooltip("report_count", title=say("Reports"))],
 ).properties(height=alt.Step(20))
 
-st.subheader("Average hours by task type")
 st.altair_chart(chart)
-st.caption("With only a few reports, an average can change a lot.")
+st.caption(say("With only a few reports, an average can change a lot."))
 
-one_decimal = st.column_config.NumberColumn(format="%.1f")
-st.dataframe(summary[["Task type", "Estimated", "Actual"]], hide_index=True,
-             column_config={"Estimated": one_decimal, "Actual": one_decimal})
+table = summary[["Name", estimated, actual]].rename(columns={"Name": say(choice)})
+st.table(table.style.format("{:.1f}", subset=[estimated, actual]), border="horizontal",
+         hide_index=True)
