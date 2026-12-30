@@ -203,8 +203,6 @@ QUESTION_FIELDS = {
                       "to read, such as a chapter, an article or lecture notes"},
     "words_to_write": {"type": "integer", "description": "Words of text in the answer, such as "
                        "explanations or an essay. Calculations and code don't count"},
-    "text": {"type": "string", "enum": list(config.WRITING_SPEED), "description": "short answer: "
-             "a text of up to one page. essay: a longer text, or a part of one"},
 }
 
 # What an answer must look like: a list of questions with these fields
@@ -240,9 +238,8 @@ def first_answer(request):
 
 
 def is_complete(question):
-    """Did the AI fill in all the fields, with words that we know?"""
-    return (set(QUESTION_FIELDS) <= set(question) and question["level"] in config.READING_SPEED
-            and question["text"] in config.WRITING_SPEED)
+    """Did the AI fill in all the fields, with a level that we know?"""
+    return set(QUESTION_FIELDS) <= set(question) and question["level"] in config.READING_SPEED
 
 
 def read_assignment(pdf, text, about, language):

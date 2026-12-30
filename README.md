@@ -40,7 +40,7 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    | The steps | The AI goes through the question as an average student, and gives every step its minutes |
    | Trial and error | The AI estimates how long the student is stuck, tries a wrong way and corrects mistakes |
    | Reading | The words to read, at 250, 180 or 130 words a minute for an easy, medium or hard question |
-   | Writing | The words to write, at 5.5 words a minute for a short answer and 2.8 for an essay |
+   | Writing | The words to write, at 250 words an hour, with planning and correcting |
 
    The estimate is the sum of all these minutes. The number of questions or pages does not count,
    only the work in them. The instructions for the AI are `AI_ROLE` in `config.py`.
@@ -59,8 +59,8 @@ If no AI answers, the app says so and keeps what the user typed. It never makes 
 
 The reading and writing speeds come from the
 [Workload Estimator](https://cat.wfu.edu/resources/workload/estimationdetails/) of Wake Forest
-University. It expects 45 minutes for 250 words of a student's own thoughts, and at least 1.5 hours
-if the text has to make an argument. The writing speeds rest on only one study.
+University. For writing, it has a table from 45 minutes to 5 hours for 250 words, and we chose its
+number for a student's own thoughts with a little drafting. That table rests on only one study.
 
 ## What we save
 

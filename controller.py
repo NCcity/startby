@@ -51,8 +51,8 @@ def reading_minutes(question):
 
 
 def writing_minutes(question):
-    """The time to write the text of the answer. An essay needs more planning than a short answer."""
-    return round_up(question["words_to_write"] / config.WRITING_SPEED[question["text"]])
+    """The time to plan, write and correct the text of the answer."""
+    return round_up(question["words_to_write"] / config.WRITING_SPEED)
 
 
 def question_minutes(question):

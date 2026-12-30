@@ -57,7 +57,7 @@ If it is not an assignment, answer with an empty list."""  # what we tell the AI
 
 # The estimate, part 2: we add the time to read and to write. The README explains the numbers.
 READING_SPEED = {"easy": 250, "medium": 180, "hard": 130}  # words a minute, by level
-WRITING_SPEED = {"short answer": 5.5, "essay": 2.8}  # words a minute, with planning the text
+WRITING_SPEED = 4.2  # words a minute, with planning and correcting. That is 250 words in an hour
 
 # Where a row came from
 SOURCE_WEB = "web"  # a real entry

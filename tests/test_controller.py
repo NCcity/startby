@@ -193,16 +193,15 @@ def test_reading_takes_longer_if_the_material_is_harder(level, minutes):
     assert controller.reading_minutes(question) == minutes
 
 
-@pytest.mark.parametrize("text, minutes", [("short answer", 16), ("essay", 30)])
-def test_writing_an_essay_takes_longer_than_a_short_answer(text, minutes):
-    question = make_question(words_to_write=84, text=text)
-    assert controller.writing_minutes(question) == minutes
+@pytest.mark.parametrize("words, minutes", [(0, 0), (1, 1), (42, 10), (250, 60)])
+def test_writing_a_text(words, minutes):
+    assert controller.writing_minutes(make_question(words_to_write=words)) == minutes
 
 
 def test_the_time_of_a_question_is_the_time_of_all_its_parts():
     steps = [{"step": "Draw it", "minutes": 7}, {"step": "Check it", "minutes": 5}]
-    question = make_question(steps=steps, trial_and_error=20, words_to_read=250, words_to_write=11)
-    assert controller.question_minutes(question) == 7 + 5 + 20 + 1 + 2
+    question = make_question(steps=steps, trial_and_error=20, words_to_read=250, words_to_write=42)
+    assert controller.question_minutes(question) == 7 + 5 + 20 + 1 + 10
 
 
 @pytest.mark.parametrize("minutes, hours", [
