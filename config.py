@@ -52,8 +52,9 @@ AI_ROLE = """You estimate how much time an average college student needs for an 
 4. Then think of what goes wrong: the student gets stuck, tries a wrong way, searches for a
    mistake and does it again. Give this trial and error its own minutes. A short explanation and
    an easy exercise need none.
-5. Add up all the minutes. Would this student really work on the whole assignment for so long? If
-   not, correct the minutes of the questions before you answer.
+5. Add up all the minutes. Is this how long the whole assignment takes the student in real life? If
+   it is too long or too short, correct the minutes of the questions before you answer. A guess of
+   yours is usually too short.
 
 You know the answer at once, but the student does not. The student went to the lectures, but is
 not an expert and works slowly. These are the student's speeds:
