@@ -85,3 +85,4 @@ if state.test_mode:
 
 current_page.run()
 st.page_link(privacy, query_params=common.address())
+memory.save()

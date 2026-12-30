@@ -26,7 +26,7 @@
 }
 
 /* The memory of the browser has nothing to show. */
-.st-key-memory_of_the_browser {
+[class*="st-key-memory_"] {
     display: none;
 }
 

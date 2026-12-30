@@ -3,14 +3,17 @@
 They use a pretend sheet and a pretend AI, so they never touch the real ones.
 """
 
+import json
 import re
 import sys
 from datetime import date, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
+import streamlit as st
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
@@ -35,6 +38,22 @@ def set_clock(monkeypatch, day, hour=7):
 def january_4(monkeypatch):
     """Every test starts in the morning of Monday, January 4."""
     set_clock(monkeypatch, day=4)
+
+
+@pytest.fixture(autouse=True)
+def browser(monkeypatch):
+    """A pretend browser: a dictionary with what it keeps. Like a real one, it needs a moment, so
+    it only answers in the second run of a visit."""
+    kept = {}
+
+    def part_of_the_page(key, data, **options):
+        kept.update(data.get("news", {}))
+        is_ready = "asked_the_browser" in st.session_state
+        st.session_state.asked_the_browser = True
+        return SimpleNamespace(kept=json.dumps(kept) if is_ready else None)
+
+    monkeypatch.setattr(memory, "browser", part_of_the_page)
+    return kept
 
 
 def open_app(screen="plan", **link):
@@ -319,19 +338,33 @@ def test_another_course_opens_the_search(tabs):
     assert tabs["plans"].records[0]["course_id"] == "E52"
 
 
-def test_the_browser_brings_back_what_it_kept(monkeypatch):
-    class Answer:
-        kept = '{"courses": ["E52"], "calendars": ["AB2CD"]}'
+def test_the_browser_keeps_a_new_task_at_once(tabs, browser):
+    plan_a_task(open_app())  # and then the user closes the app
+    plan_code = tabs["plans"].records[0]["plan_code"]
+    assert browser["calendars"] == [plan_code]
+    assert len(browser["times"][plan_code]) == 3
 
-    given = []
-    monkeypatch.setattr(memory, "browser", lambda **options: given.append(options) or Answer)
+    app = open_app("my_calendar")  # the next visit
+    assert plan_code in all_text(app)
+
+
+def test_two_open_tabs_do_not_delete_what_the_other_one_remembers(tabs, browser):
+    first, second = open_app(), open_app()
+    second.multiselect(key="my_courses").select("E52").run()
+    plan_a_task(first)
+    assert browser["courses"] == ["E52"] and len(browser["calendars"]) == 1
+
+
+def test_a_link_from_a_calendar_keeps_the_tasks_that_are_already_here(tabs, browser):
+    plan_a_task(open_app())
+    plan_code = tabs["plans"].records[0]["plan_code"]
+    browser["calendars"] = ["CCCCC"]  # this is another phone, with its own tasks
     app = AppTest.from_file("../app.py", default_timeout=10)
-    app.session_state["memory"] = {"calendars": ["ZZZZZ"]}  # new since this visit started
+    app.query_params["code"] = plan_code
+    app.switch_page("views/report.py").run()  # the browser did not answer yet
     app.run()
-    assert app.session_state["memory"] == {"courses": ["E52"], "calendars": ["ZZZZZ"]}
-    app.run()
-    assert [options["data"]["save"] for options in given] == [
-        None, '{"courses": ["E52"], "calendars": ["ZZZZZ"]}']
+    assert browser["calendars"] == ["CCCCC", plan_code]
+    assert app.radio(key="report_code").value == plan_code
 
 
 def test_my_courses_in_the_other_language_stay(tabs):
@@ -438,8 +471,9 @@ def test_reporting_one_of_my_tasks(tabs):
     assert app.title[0].value == "When do you have to start?"  # and not the answer about this task
 
 
-def test_only_my_own_tasks_can_be_reported(tabs):
+def test_only_my_own_tasks_can_be_reported(tabs, browser):
     plan_a_task(open_app())
+    browser.clear()
     app = open_app("report")  # another person, whose browser remembers nothing
     assert not app.radio
     assert "You have no open tasks here" in all_text(app)
@@ -609,10 +643,11 @@ def test_if_deleting_fails_the_task_stays(tabs, monkeypatch):
     assert tabs["plans"].records[0]["plan_code"] in all_text(app)
 
 
-def test_a_code_shows_my_tasks_on_another_device_next_to_the_ones_there(tabs):
+def test_a_code_shows_my_tasks_on_another_device_next_to_the_ones_there(tabs, browser):
     app = plan_a_task(open_app())
     app = press_main_button(app)  # plan another task
     plan_a_task(app)
+    browser.clear()
     other_device = plan_a_task(open_app()).switch_page("views/my_calendar.py").run()
     first, second, third = [plan["plan_code"] for plan in tabs["plans"].records]
     assert first not in all_text(other_device)

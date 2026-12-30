@@ -96,7 +96,8 @@ def show_my_tasks():
         st.error(say(str(error)))
         st.stop()
 
-    if "code" in st.query_params:  # a link in the user's own calendar brings a plan code with it
+    # A link in the user's own calendar brings a plan code with it. First we wait for the memory.
+    if "code" in st.query_params and state.memory_is_loaded:
         state.report_code = st.query_params.pop("code")
         common.open_calendar(state.report_code, plans)
 

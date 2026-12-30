@@ -11,27 +11,42 @@ import streamlit as st
 
 state = st.session_state
 
-# A small part of the page that shows nothing. If Python gives it something to save, the browser
-# keeps it. If not, it tells Python what the browser kept the last time.
+# A small part of the page that shows nothing. If Python gives it news, the browser keeps them
+# with what it already has. If not, it tells Python what the browser kept the last time.
 SCRIPT = """
 export default function({ data, setStateValue }) {
-    if (data.save) localStorage.setItem(data.name, data.save);
-    else setStateValue("kept", localStorage.getItem(data.name) ?? "{}");
+    const kept = localStorage.getItem(data.name) ?? "{}";
+    if (data.news)
+        localStorage.setItem(data.name, JSON.stringify({ ...JSON.parse(kept), ...data.news }));
+    else setStateValue("kept", kept);
 }
 """
 browser = st.components.v2.component("memory", js=SCRIPT)
 
 
+def place():
+    """The name under which the browser keeps everything. Test mode has its own memory."""
+    return "startby_test" if state.test_mode else "startby"
+
+
 def load():
-    """Exchange news with the browser. app.py does this at the start of every run."""
+    """Get what the browser kept the last time. app.py does this at the start of every run."""
     state.setdefault("memory", {})
-    loaded = state.get("memory_is_loaded", False)
-    name = "startby_test" if state.test_mode else "startby"  # test mode has its own memory
-    answer = browser(key="memory_of_the_browser", on_kept_change=lambda: None,
-                     data={"name": name, "save": json.dumps(state.memory) if loaded else None})
-    if not loaded and answer.kept is not None:
-        state.memory = {**json.loads(answer.kept), **state.memory}
-        state.memory_is_loaded = True
+    state.setdefault("news", {})  # what changed during this visit
+    state.setdefault("memory_is_loaded", False)
+    with st.container(key="memory_load"):
+        if not state.memory_is_loaded:
+            answer = browser(key="load", data={"name": place()}, on_kept_change=lambda: None)
+            if answer.kept is not None:
+                state.memory = {**json.loads(answer.kept), **state.memory}
+                state.memory_is_loaded = True
+
+
+def save():
+    """Give the browser the news of this visit. app.py does this at the end of every run."""
+    with st.container(key="memory_save"):
+        if state.news:
+            browser(key="save", data={"name": place(), "news": state.news})
 
 
 def recall(name):
@@ -40,5 +55,6 @@ def recall(name):
 
 
 def remember(name, value):
-    """Remember this from now on. The browser gets it at the start of the next run."""
+    """Remember this from now on."""
     state.memory = {**state.memory, name: value}
+    state.news = {**state.news, name: value}
