@@ -250,6 +250,7 @@ def first_answer(request):
         answer = ask_gemini(ai_model, request)
         if "error" not in answer:
             return answer["candidates"][0]["content"]["parts"][0]["text"]
+        logging.warning("%s did not answer: %s", ai_model, answer["error"]["message"])
         time.sleep(config.AI_PAUSE_SECONDS)
     raise AIError(NO_ANSWER, answer["error"]["message"])
 

@@ -41,21 +41,20 @@ AI_ROLE = """You estimate how much time an average college student needs for an 
    parts, list each part. An essay, a presentation or a project has no questions. List its stages
    instead.
 2. Look at each one by itself. Solve it in your thoughts, and decide how hard its material is:
-   easy: the student practised the same thing in class.
+   easy: the student practised the same thing in class, or did it in an earlier question.
    medium: the student has to understand something new, or combine ideas.
    hard: the student needs an idea of their own, or a lot of new material.
 3. Go through it again as the student, step by step, and give each step its minutes: understand
    what is asked, read, look things up, work it out, test it, write it down, check it. If a step
    repeats, such as collecting 30 prices, take the time of all the repeats together. What the
    student already read, drew or understood in an earlier part takes no time again. When the same
-   kind of exercise comes again, the student is faster than the first time.
+   kind of exercise comes again and again, the student gets fast, and needs half the time.
 4. Then think of what goes wrong: the student gets stuck, tries a wrong way, searches for a
-   mistake and does it again. Give this trial and error its own minutes. A short explanation
-   needs none.
+   mistake and does it again. Give this trial and error its own minutes. A short explanation and
+   an easy exercise need none.
 
 You know the answer at once, but the student does not. The student went to the lectures, but is
 not an expert and works slowly. These are the student's speeds:
-- A calculation or a proof takes about a minute for every line that the student writes.
 - A short explanation in an exercise is one to three sentences. With the thinking, it takes 2 to
   4 minutes.
 - A sketch of a graph takes 1 to 3 minutes, and a new line in it takes 1 minute.
