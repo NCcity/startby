@@ -145,7 +145,8 @@
 }
 
 /* The answer that the user chose */
-.stButtonGroup button[role="radio"][aria-checked="true"] {
+.stButtonGroup button[role="radio"][aria-checked="true"],
+.stButtonGroup button[role="radio"][aria-checked="true"]:hover {
     border-color: var(--ink);
     background: #ffdf6b;
     color: var(--ink);
