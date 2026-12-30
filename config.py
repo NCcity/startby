@@ -25,3 +25,20 @@ SOURCE_TEST = "test"  # an entry made in test mode
 
 # Calculations
 ROUNDING_DIGITS = 6  # hides tiny computer errors, such as 5.000000000000001 instead of 5
+
+# The data
+TIMEZONE = "Asia/Jerusalem"  # all times are Israel time, wherever the server runs
+CACHE_SECONDS = 60  # how long we remember the sheet before reading it again
+WAIT_SECONDS = 10  # how long we wait for Google before showing an error
+CODE_CHARACTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0, O, 1 or I, because they look alike
+CODE_LENGTH = 5  # characters in a plan code
+FACTORS_FILE = "data/factors.csv"  # the results of our notebook
+
+# The task types we start with: type_id, name, start_factor
+TASK_TYPES = [
+    ["T1", "Programming assignment", 1.0],
+    ["T2", "Problem set", 1.0],
+    ["T3", "Essay or report", 1.0],
+    ["T4", "Presentation", 1.0],
+    ["T5", "Reading and summary", 1.0],
+]

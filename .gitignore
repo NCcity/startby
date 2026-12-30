@@ -1,7 +1,8 @@
 # Secrets: never commit these
 .streamlit/secrets.toml
-service_account*.json
+*.json
 *.key
+*.pem
 
 # Files Python creates
 __pycache__/

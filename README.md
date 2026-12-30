@@ -1,0 +1,55 @@
+# StartBy
+
+StartBy tells a student how long an assignment will really take, and the latest day to start.
+It corrects the student's own estimate using anonymous reports from other students.
+
+Our final project for the course Computational Thinking and Programming.
+
+## The files
+
+| File | Part | What it does |
+|---|---|---|
+| `model.py` | Model | Reads and adds rows in the Google Sheet |
+| `controller.py` | Controller | Corrects the estimate, finds the start date, checks what users type |
+| `views/` | View | The three screens (coming in Phase 3) |
+| `config.py` | | All the numbers and names, in one place |
+| `tests/` | | Checks for the controller and the model |
+| `docs/` | | The algorithm, our logs and the submission material |
+
+## Run it on your computer
+
+You need Python 3.11 or newer. In a terminal, in this folder:
+
+    python -m pip install -r requirements.txt
+    python -m pytest
+
+## Connect the Google Sheet
+
+One team member does this once, with a **personal** Google account. A university account may
+block it. It is free. Don't add a payment card or start the free trial: that can create a Google
+"organization", and new organizations block step 5.
+
+1. Open <https://sheets.new> and name the sheet `StartBy data`. Leave it empty. The app adds the
+   tabs and headings by itself.
+2. Open <https://console.cloud.google.com/projectcreate>, name the project `StartBy` and click
+   **Create**. Wait until it is ready, then choose it in the project list at the top of the page.
+3. Open <https://console.cloud.google.com/apis/library/sheets.googleapis.com>, check that
+   `StartBy` is selected at the top, and click **Enable**.
+4. Open <https://console.cloud.google.com/iam-admin/serviceaccounts> and click
+   **Create service account**. Name it `startby-app`, click **Create and continue**, leave the
+   other parts empty and click **Done**.
+5. Click the new account's email address. Open the **Keys** tab, choose **Add key**, then
+   **Create new key**, then **JSON**, then **Create**. A file downloads. This is the key.
+6. Copy the service account's email address, which ends in `iam.gserviceaccount.com`. In your
+   sheet, click **Share**, paste the address, choose **Editor**, turn off **Notify people** and
+   click **Share**. Leave general access on **Restricted**.
+7. Copy `.streamlit/secrets.toml.example`, name the copy `secrets.toml`, and paste in the sheet's
+   link and everything from the key file.
+
+**Keep the key secret.** Anyone who has it can change the sheet. Don't send it in a chat or an
+email, and never put it on GitHub. Git already ignores `secrets.toml` and every `.json` file. If
+the key leaks, delete it in the **Keys** tab and create a new one.
+
+To check the connection, run this. It should print the five task types:
+
+    python -c "import model; print(model.load_task_types())"
