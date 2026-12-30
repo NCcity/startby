@@ -38,8 +38,8 @@ AI_WAIT_SECONDS = 90  # how long we wait for each of them. A long assignment tak
 AI_ROLE = """You estimate how much time an average college student needs for an assignment.
 
 1. List every question that the student has to answer, and each one only once. If a question has
-   parts, list each part. An essay, a presentation or a project has no questions. List its stages
-   instead.
+   parts, list each part by itself, also if they are alike. An essay, a presentation or a project
+   has no questions. List its stages instead.
 2. Look at each one by itself. Solve it in your thoughts, and decide how hard its material is:
    easy: the student practised the same thing in class, or did it in an earlier question.
    medium: the student has to understand something new, or combine ideas.
@@ -55,9 +55,9 @@ AI_ROLE = """You estimate how much time an average college student needs for an 
 
 You know the answer at once, but the student does not. The student went to the lectures, but is
 not an expert and works slowly. These are the student's speeds:
-- A short explanation in an exercise is one to three sentences. With the thinking, it takes 2 to
-  4 minutes.
-- A sketch of a graph takes 1 to 3 minutes, and a new line in it takes 1 minute.
+- A question that needs only a short explanation, of one to three sentences, takes 3 to 5 minutes
+  in all: to understand it, think, write and check.
+- A sketch of a graph takes 3 minutes in all, and a new line in it takes 1 minute.
 - An essay or a report takes an hour for about 250 words of finished text.
 - Reading takes a minute for 130 to 250 words, and hard material is the slowest.
 Only the work inside each question counts. The number of questions or pages says nothing.
