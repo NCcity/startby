@@ -7,13 +7,14 @@ and test mode. Run it with:
 """
 
 import sys
+import time
 from pathlib import Path
 
 import streamlit as st
 
-import config
-
 FOLDER = Path(__file__).parent
+OUR_FILES = {file.stem: file for file in FOLDER.glob("*.py")}
+OUR_FILES |= {f"views.{file.stem}": file for file in FOLDER.glob("views/*.py")}
 
 
 def is_old(name):
@@ -28,17 +29,31 @@ def forget_old_files():
     app open, and it can miss a file that is new. Then the app breaks, because old and new files
     don't fit together.
     """
-    files = {file.stem: file for file in FOLDER.glob("*.py")}
-    files |= {f"views.{file.stem}": file for file in FOLDER.glob("views/*.py")}
-    last_change = max(file.stat().st_mtime for file in files.values())
-    if last_change > config.LOADED_AT or any(is_old(name) for name in files):
-        for name in ["views", *files]:
+    last_change = max(file.stat().st_mtime for file in OUR_FILES.values())
+    if last_change > config.LOADED_AT or any(is_old(name) for name in OUR_FILES):
+        for name in ["views", *OUR_FILES]:
             sys.modules.pop(name, None)
 
 
-forget_old_files()
-from views import common, memory
-from views.common import say
+def start_again(error):
+    """While an update arrives, Streamlit can forget a file that we are just loading.
+
+    Then Python raises a KeyError with the name of this file, so we wait a moment and start again.
+    Any other KeyError is a mistake in our code.
+    """
+    if error.args[0] not in ["views", *OUR_FILES]:
+        raise error
+    time.sleep(1)
+    st.rerun()
+
+
+try:
+    import config
+    forget_old_files()
+    from views import common, memory
+    from views.common import say
+except KeyError as error:
+    start_again(error)
 
 state = st.session_state
 
@@ -90,6 +105,9 @@ for column, (name, page) in zip(st.columns(4, gap="xsmall", wrap=False), pages.i
 if state.test_mode:
     st.badge(say("Test mode"), color="gray")
 
-current_page.run()
+try:
+    current_page.run()
+except KeyError as error:
+    start_again(error)
 st.page_link(privacy, query_params=common.address())
 memory.save("end")

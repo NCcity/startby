@@ -1096,16 +1096,53 @@ def test_insights_shows_the_courses_in_the_users_language(tabs):
 
 # ---------- Updating the app ----------
 
+@pytest.fixture
+def our_files(monkeypatch):
+    """For tests that load our files again. Afterwards the other tests get the old ones back."""
+    names = ["config", "controller", "google_account", "model"]
+    names += [name for name in sys.modules if name.startswith("views")]
+    for name in names:
+        monkeypatch.setitem(sys.modules, name, sys.modules[name])
+
+
 @pytest.mark.parametrize("file, name, value, loads_again", [
     (config, "LOADED_AT", config.LOADED_AT, False),
     (config, "LOADED_AT", 0, True),  # our files changed after that
     (google_account, "config", "an older config", True),  # Streamlit missed this file
 ], ids=["no update", "an update", "an update with a new file"])
-def test_the_app_loads_our_files_again_after_an_update(monkeypatch, file, name, value,
+def test_the_app_loads_our_files_again_after_an_update(monkeypatch, our_files, file, name, value,
                                                        loads_again):
-    for ours in list(sys.modules):
-        if ours in ["config", "controller", "google_account", "model"] or ours.startswith("views"):
-            monkeypatch.setitem(sys.modules, ours, sys.modules[ours])  # put it back afterwards
     monkeypatch.setattr(file, name, value)
     AppTest.from_file("../app.py", default_timeout=10).run()
     assert (sys.modules["model"] is not model) == loads_again
+
+
+def load_with_a_problem(monkeypatch, file, problem):
+    """Load our files again. The problem comes once, when Python is about to load this file."""
+    problems = [problem]
+
+    def find_spec(name, path, target=None):
+        if name == file and problems:
+            problems.pop()()
+
+    monkeypatch.setattr(config, "LOADED_AT", 0)
+    monkeypatch.setattr(sys, "meta_path", [SimpleNamespace(find_spec=find_spec), *sys.meta_path])
+    app = AppTest.from_file("../app.py", default_timeout=10).run()
+    assert not problems
+    return app
+
+
+@pytest.mark.parametrize("forgotten, file", [
+    ("views.common", "views.hebrew"),  # app.py loads common, and common loads hebrew
+    ("views.sign_in", "google_account"),  # a screen loads sign_in, and sign_in loads google_account
+])
+def test_if_streamlit_forgets_a_file_while_we_load_it_we_start_again(monkeypatch, our_files,
+                                                                     forgotten, file):
+    app = load_with_a_problem(monkeypatch, file, lambda: sys.modules.pop(forgotten))
+    assert not app.exception and app.title
+
+
+@pytest.mark.parametrize("file", ["views.hebrew", "google_account"])
+def test_a_mistake_in_our_files_is_not_hidden(monkeypatch, our_files, file):
+    app = load_with_a_problem(monkeypatch, file, lambda: {}["a mistake"])
+    assert "a mistake" in app.exception[0].message
