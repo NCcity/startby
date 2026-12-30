@@ -4,12 +4,14 @@ They use a pretend sheet and a pretend AI, so they never touch the real ones.
 """
 
 import re
+import sys
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
+import config
 import model
 from pretend_sheet import BrokenTab
 
@@ -248,3 +250,15 @@ def test_five_reports_show_the_averages(tabs):
     app.segmented_control[0].select("By subject").run()
     assert app.table[0].value.to_dict("records") == [
         {"By subject": "Math", "Estimated": 2.0, "Actual": 4.0}]
+
+
+# ---------- Updating the app ----------
+
+@pytest.mark.parametrize("loaded_at, loads_again", [(config.LOADED_AT, False), (0, True)])
+def test_the_app_loads_our_files_again_after_an_update(monkeypatch, loaded_at, loads_again):
+    for name in ["config", "controller", "model", "views", "views.common", "views.hebrew"]:
+        if name in sys.modules:
+            monkeypatch.setitem(sys.modules, name, sys.modules[name])  # put it back afterwards
+    monkeypatch.setattr(config, "LOADED_AT", loaded_at)
+    AppTest.from_file("../app.py", default_timeout=10).run()
+    assert (sys.modules["model"] is not model) == loads_again

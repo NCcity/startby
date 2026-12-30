@@ -1,5 +1,7 @@
 """All the numbers and names the app uses. Change them here, not in the code."""
 
+import time
+
 # The correction factor
 PRIOR_STRENGTH = 5  # the starting factor counts as much as this many reports
 MIN_NOTEBOOK_REPORTS = 3  # use a factor from our notebook only if it has at least this many reports
@@ -102,3 +104,6 @@ SUBJECTS = [
     ["S6", "Accounting"],
     ["S7", "Other"],
 ]
+
+# Not a setting: app.py uses this to notice that we updated the app
+LOADED_AT = time.time()  # when the app read our files

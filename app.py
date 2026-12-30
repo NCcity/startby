@@ -6,10 +6,30 @@ and test mode. Run it with:
     python -m streamlit run app.py
 """
 
+import sys
 from pathlib import Path
 
 import streamlit as st
 
+import config
+
+FOLDER = Path(__file__).parent
+
+
+def forget_old_files():
+    """After an update of the app, forget our old files, so the imports below load the new ones.
+
+    Streamlit does this itself, but only while somebody has the app open. Otherwise it keeps old
+    files in memory, and the app breaks because old and new files don't fit together.
+    """
+    files = [*FOLDER.glob("*.py"), *FOLDER.glob("views/*.py")]
+    last_change = max(file.stat().st_mtime for file in files)
+    if last_change > getattr(config, "LOADED_AT", 0):
+        for name in ["config", "controller", "model", "views", "views.common", "views.hebrew"]:
+            sys.modules.pop(name, None)
+
+
+forget_old_files()
 from views import common
 from views.common import say
 
@@ -47,7 +67,7 @@ plan_page, report_page, calendar_page, insights_page = pages
 
 st.html("<style>.stMainBlockContainer {padding-top: 3rem}</style>")  # less empty space on phones
 if state.hebrew:
-    st.html(Path(__file__).parent / "views" / "hebrew.css")  # turns the screens from right to left
+    st.html(FOLDER / "views" / "hebrew.css")  # turns the screens from right to left
 
 with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
     st.markdown("#### :primary[StartBy]", width="content")
