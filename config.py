@@ -32,7 +32,7 @@ MAX_TEXT_LENGTH = 50000  # the longest text we accept instead of a file, in char
 # The estimate. An AI goes through every question, and gives each step of the work its minutes.
 PICTURE_SIZE = 2000  # we make larger pictures smaller before we send them, in pixels
 AI_MODELS = [  # Google's free AIs. We ask the first one, and if it is busy, the next one.
-    "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+    "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
 AI_PAUSE_SECONDS = 2  # how long we wait before we ask the next one
 AI_WAIT_SECONDS = 90  # how long we wait for each of them. A long assignment takes time
 AI_ROLE = """You estimate how much time an average college student needs for an assignment.
@@ -52,9 +52,6 @@ AI_ROLE = """You estimate how much time an average college student needs for an 
 4. Then think of what goes wrong: the student gets stuck, tries a wrong way, searches for a
    mistake and does it again. Give this trial and error its own minutes. A short explanation and
    an easy exercise need none.
-5. Add up all the minutes. Is this how long the whole assignment takes the student in real life? If
-   it is too long or too short, correct the minutes of the questions before you answer. A guess of
-   yours is usually too short.
 
 You know the answer at once, but the student does not. The student went to the lectures, but is
 not an expert and works slowly. These are the student's speeds:
