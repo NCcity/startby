@@ -60,7 +60,7 @@ def show_task(task, today):
         if task["slots"]:
             with st.expander(say("When to work"), icon="📅"):
                 times.ask_first_day(task)
-                times.show_slots(task)
+                times.show_events(task)
         with st.container(horizontal=True, vertical_alignment="center"):
             st.page_link("views/report.py", label=say("Report time"), icon="⏱️",
                          query_params=common.address(code=task["plan_code"]))
@@ -71,9 +71,9 @@ def delete_button(plan_code):
     """A button that asks once more, and then deletes the task."""
     with st.popover(say("Delete"), icon="🗑️"):
         st.write(say("Delete this task? You can't get it back."))
-        if plan_code not in times.times_in_google():
-            st.write(say("If you added its times to Google Calendar or Apple Calendar, delete them "
-                         "there too."))
+        if plan_code not in times.tasks_in_google():
+            st.write(say("If you added it to Google Calendar or Apple Calendar, delete it there "
+                         "too."))
         if st.button(say("Yes, delete it"), key=f"delete_{plan_code}", width="stretch"):
             try:
                 model.delete_plan(plan_code)

@@ -58,20 +58,22 @@ TEXTS = {
     "Looking for free time in your calendar...": "מחפשים זמן פנוי ביומן שלכם...",
     "**Some of the work does not fit into your free time.** Is there something you can move?":
         "**חלק מהעבודה לא נכנס לזמן הפנוי שלכם.** אפשר להזיז משהו?",
-    "**Without a sign-in:** tap a time to add it to Google Calendar.":
-        "**בלי להיכנס לחשבון:** הקישו על זמן כדי להוסיף אותו ליומן Google.",
+    "**Without a sign-in:** tap a time or the deadline to add it to Google Calendar.":
+        "**בלי להיכנס לחשבון:** הקישו על זמן או על מועד ההגשה כדי להוסיף אותו ליומן Google.",
     "Sign in with Google": "כניסה באמצעות Google",
     "You sign in only once on this phone or computer. StartBy then sees when you are busy, but not "
-    "what your events are about, and it can add your work times to your Google Calendar.":
+    "what your events are about, and it can add your work times and deadlines to your Google "
+    "Calendar.":
         "בטלפון או במחשב הזה נכנסים רק פעם אחת. אחר כך StartBy רואה מתי אתם עסוקים, אבל לא במה, ויכול "
-        "להוסיף את זמני העבודה ליומן Google שלכם.",
+        "להוסיף את זמני העבודה ומועדי ההגשה ליומן Google שלכם.",
     "You are not signed in yet. Try again, and if no window opens, allow this site to open one.":
         "עוד לא נכנסתם. נסו שוב, ואם לא נפתח חלון, אפשרו לאתר הזה לפתוח חלונות.",
-    "Add all the times to my Google Calendar": "הוספת כל הזמנים ליומן Google שלי",
-    "✅ These times are in your Google Calendar, in the new calendar **StartBy**. When you choose "
-    "another day here, report your time or delete the task, they change there too.":
-        "✅ הזמנים האלה נמצאים ביומן Google שלכם, ביומן החדש **StartBy**. אם תבחרו כאן יום אחר, תדווחו "
-        "כמה זמן זה לקח או תמחקו את המטלה, הם ישתנו גם שם.",
+    "Deadline: {task}": "הגשה: {task}",
+    "Add it all to my Google Calendar": "הוספת הכול ליומן Google שלי",
+    "✅ Your work times and deadlines are in your Google Calendar, in the new calendar **StartBy**. "
+    "When you choose another day here, report your time or delete a task, they change there too.":
+        "✅ זמני העבודה ומועדי ההגשה נמצאים ביומן Google שלכם, ביומן החדש **StartBy**. אם תבחרו כאן "
+        "יום אחר, תדווחו כמה זמן זה לקח או תמחקו מטלה, הם ישתנו גם שם.",
     "{day}, {start} to {end}": "{day}, {start} עד {end}",
     "When to work": "מתי לעבוד",
     "When do you want to start?": "מתי אתם רוצים להתחיל?",
@@ -233,8 +235,8 @@ TEXTS = {
     "The numbers are hours of work.": "המספרים הם שעות עבודה.",
     "Delete": "מחיקה",
     "Delete this task? You can't get it back.": "למחוק את המטלה הזאת? אי אפשר לשחזר אותה.",
-    "If you added its times to Google Calendar or Apple Calendar, delete them there too.":
-        "אם הוספתם את הזמנים שלה ליומן Google או ללוח השנה של Apple, מחקו אותם גם שם.",
+    "If you added it to Google Calendar or Apple Calendar, delete it there too.":
+        "אם הוספתם אותה ליומן Google או ללוח השנה של Apple, מחקו אותה גם שם.",
     "Yes, delete it": "כן, למחוק",
     "The deadline has passed. If you finished, please report your time.":
         "מועד ההגשה עבר. אם סיימתם, דווחו כמה זמן זה לקח.",
@@ -289,23 +291,23 @@ TEXTS = {
     "1. See the list of your calendars, and when you are busy in them. We don't see what your events "
     "are about.\n"
     "2. Make one new calendar with the name StartBy.\n"
-    "3. Add your work times to this new calendar, and change or delete them. StartBy can't change "
-    "your other calendars.\n\n"
-    "We use this only to find free time and to add your work times. The list of your calendars "
-    "contains your email address, but we don't save the list or anything else from your calendars. "
-    "We don't give it to anybody, and we don't use it for ads or to train an AI. To end it, press "
-    "**Disconnect** on the screen **Plan a task**, or remove StartBy in your "
+    "3. Add your work times and deadlines to this new calendar, and change or delete them. StartBy "
+    "can't change your other calendars.\n\n"
+    "We use this only to find free time and to add your work times and deadlines. The list of your "
+    "calendars contains your email address, but we don't save the list or anything else from your "
+    "calendars. We don't give it to anybody, and we don't use it for ads or to train an AI. To end "
+    "it, press **Disconnect** on the screen **Plan a task**, or remove StartBy in your "
     "[Google account](https://myaccount.google.com/connections). The calendar StartBy stays in your "
     "Google Calendar until you delete it there.":
         "אתם מאפשרים ל-StartBy לעשות שלושה דברים:\n"
         "1. לראות את רשימת היומנים שלכם, ומתי אתם עסוקים. אנחנו לא רואים במה עוסקים האירועים.\n"
         "2. ליצור יומן חדש אחד בשם StartBy.\n"
-        "3. להוסיף ליומן החדש את זמני העבודה שלכם, ולשנות או למחוק אותם. StartBy לא יכול לשנות את "
-        "היומנים האחרים שלכם.\n\n"
-        "אנחנו משתמשים בזה רק כדי למצוא זמן פנוי וכדי להוסיף את זמני העבודה שלכם. ברשימת היומנים "
-        "מופיעה כתובת המייל שלכם, אבל אנחנו לא שומרים את הרשימה או כל דבר אחר מהיומנים שלכם. אנחנו "
-        "לא מעבירים את זה לאף אחד, ולא משתמשים בזה לפרסומות או לאימון של בינה מלאכותית. כדי לסיים את "
-        "החיבור, לחצו על **ניתוק** במסך **תכנון מטלה**, או הסירו את StartBy "
+        "3. להוסיף ליומן החדש את זמני העבודה ומועדי ההגשה שלכם, ולשנות או למחוק אותם. StartBy לא "
+        "יכול לשנות את היומנים האחרים שלכם.\n\n"
+        "אנחנו משתמשים בזה רק כדי למצוא זמן פנוי וכדי להוסיף את זמני העבודה ומועדי ההגשה. ברשימת "
+        "היומנים מופיעה כתובת המייל שלכם, אבל אנחנו לא שומרים את הרשימה או כל דבר אחר מהיומנים "
+        "שלכם. אנחנו לא מעבירים את זה לאף אחד, ולא משתמשים בזה לפרסומות או לאימון של בינה מלאכותית. "
+        "כדי לסיים את החיבור, לחצו על **ניתוק** במסך **תכנון מטלה**, או הסירו את StartBy "
         "[בחשבון Google](https://myaccount.google.com/connections) שלכם. היומן StartBy נשאר ביומן "
         "Google שלכם עד שתמחקו אותו שם.",
     "Terms of use": "תנאי שימוש",
@@ -348,9 +350,9 @@ TEXTS = {
         "אי אפשר לקרוא את היומן שלכם כרגע. חברו אותו שוב, או הזינו את השעות בעצמכם.",
     "We can't reach Google Calendar right now. Please try again in a minute.":
         "אי אפשר להגיע ליומן Google כרגע. נסו שוב בעוד דקה.",
-    "We can't reach Google Calendar right now. The times of this task are still there, so please "
-    "delete them yourself.":
-        "אי אפשר להגיע ליומן Google כרגע. הזמנים של המטלה הזאת עדיין שם, אז מחקו אותם בעצמכם.",
+    "We can't reach Google Calendar right now. This task is still there, so please delete it "
+    "yourself.":
+        "אי אפשר להגיע ליומן Google כרגע. המטלה הזאת עדיין שם, אז מחקו אותה בעצמכם.",
     "The sign-in with Google has ended. Please sign in again.":
         "החיבור לחשבון Google הסתיים. היכנסו שוב.",
     "StartBy needs every box in Google's window. Please sign in again, and tick them all.":

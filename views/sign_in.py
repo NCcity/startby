@@ -103,8 +103,8 @@ def show_button():
         on_failed_change=lambda: None,
     )
     st.caption(say("You sign in only once on this phone or computer. StartBy then sees when you are "
-                   "busy, but not what your events are about, and it can add your work times to "
-                   "your Google Calendar."))
+                   "busy, but not what your events are about, and it can add your work times and "
+                   "deadlines to your Google Calendar."))
     if answer.failed:
         st.error(say("You are not signed in yet. Try again, and if no window opens, allow this "
                      "site to open one."))
@@ -155,8 +155,8 @@ def busy_times():
         raise
 
 
-def send_times(plan_code, slots, title="", notes=""):
-    """Put these time slots of a task in Google Calendar, in place of its old ones.
+def send_events(plan_code, events, notes=""):
+    """Put these events of a task in Google Calendar, in place of its old ones.
 
     The answer says if it worked. If not, show_problem tells the user why.
     """
@@ -164,7 +164,7 @@ def send_times(plan_code, slots, title="", notes=""):
         return False
     try:
         with st.spinner(say("One moment...")):
-            google_account.replace_events(permission(), plan_code, slots, title, notes)
+            google_account.replace_events(permission(), plan_code, events, notes)
         return True
     except model.CalendarError as error:
         remember_problem(error)

@@ -36,7 +36,7 @@ def ask_to_sign_in():
     """
     if sign_in.show_button():
         memory.remember("times", {plan_code: times for plan_code, times in my_times().items()
-                                  if plan_code in times_in_google()})
+                                  if plan_code in tasks_in_google()})
         replace_free_hours()
         st.rerun()
 
@@ -128,16 +128,16 @@ def forget_task(plan_code):
     memory.remember("times", without(plan_code, my_times()))
     if state.get("plan_result", {}).get("plan_code") == plan_code:
         del state.plan_result
-    if plan_code in times_in_google():
-        memory.remember("in_google", without(plan_code, times_in_google()))
-        if not sign_in.send_times(plan_code, []):
-            state.google_problem = ("We can't reach Google Calendar right now. The times of this "
-                                    "task are still there, so please delete them yourself.")
+    if plan_code in tasks_in_google():
+        memory.remember("in_google", without(plan_code, tasks_in_google()))
+        if not sign_in.send_events(plan_code, []):
+            state.google_problem = ("We can't reach Google Calendar right now. This task is still "
+                                    "there, so please delete it yourself.")
 
 
-def without(plan_code, times):
-    """The times of all the other tasks."""
-    return {code: slots for code, slots in times.items() if code != plan_code}
+def without(plan_code, tasks):
+    """The same dictionary, but only with the other tasks."""
+    return {code: task for code, task in tasks.items() if code != plan_code}
 
 
 # ---------- When to start ----------
@@ -185,10 +185,17 @@ def warn_if_it_does_not_fit(task):
 
 # ---------- From here to Google Calendar and Apple Calendar ----------
 
-def name_and_notes(task):
-    """What an event in the user's calendar says about a task."""
+def events_of(task):
+    """What we put in the user's calendar: the time slots of a task to come, and its deadline."""
+    name = common.task_name(task)
+    return controller.calendar_events(task, name, say("Deadline: {task}", task=name),
+                                      now=model.current_time())
+
+
+def notes_of(task):
+    """What an event in the user's calendar says about its task."""
     report_link = common.address(code=task["plan_code"])
-    return common.task_name(task), "\n".join([
+    return "\n".join([
         say("Deadline: {date}. Plan code: {code}",
             date=common.long_date(task["deadline"]), code=task["plan_code"]),
         say("When you finish, tell us how long it took: {link}",
@@ -196,39 +203,52 @@ def name_and_notes(task):
     ])
 
 
-def times_in_google():
-    """The times that we put in the user's Google Calendar: a dictionary like my_times."""
+def name_of(event):
+    """An event on our screens, such as Monday, January 4, 17:00 to 18:30."""
+    start, end = event["start"], event["end"]
+    if event["all_day"]:
+        return say("Deadline: {date}", date=common.long_date(start))
+    return say("{day}, {start} to {end}", day=common.long_date(start.date()),
+               start=f"{start:%H:%M}", end=f"{end:%H:%M}")
+
+
+def tasks_in_google():
+    """What we put in the user's Google Calendar: a dictionary with a list for each plan code."""
     return memory.recall("in_google") or {}
 
 
+def should_be_in_google(task):
+    """The list for one task: its time slots and its deadline, as texts."""
+    return [*my_times()[task["plan_code"]], task["deadline"].isoformat()]
+
+
 def put_in_google(task):
-    """Make Google Calendar show the time slots that a task has now, in place of its old ones.
+    """Make Google Calendar show a task the way it is now, in place of its old events.
 
     If that fails, the task counts as one that is not there. Then its button comes back, and the
     user can try again.
     """
     plan_code = task["plan_code"]
-    slots = controller.slots_to_come(my_slots()[plan_code], model.current_time())
-    in_google = without(plan_code, times_in_google())
-    if sign_in.send_times(plan_code, slots, *name_and_notes(task)):
-        in_google[plan_code] = my_times()[plan_code]
+    in_google = without(plan_code, tasks_in_google())
+    if sign_in.send_events(plan_code, events_of(task), notes_of(task)):
+        in_google[plan_code] = should_be_in_google(task)
     memory.remember("in_google", in_google)
 
 
-def move_in_google(tasks):
-    """If the user chose another day for a task that is in Google Calendar, move it there too."""
+def update_google(tasks):
+    """If a task in Google Calendar has changed, such as its first day, change it there too."""
     for task in tasks:
-        plan_code = task["plan_code"]
-        if times_in_google().get(plan_code, my_times()[plan_code]) != my_times()[plan_code]:
+        is_there = tasks_in_google().get(task["plan_code"])
+        if is_there and is_there != should_be_in_google(task):
             put_in_google(task)
 
 
 def google_part(tasks):
-    """The sign-in with Google. After it, a button that puts the times of all these tasks there."""
+    """The sign-in with Google. After it, a button that puts all these tasks in Google Calendar."""
     if not sign_in.is_possible():
         return
     if sign_in.permission():
-        move_in_google(tasks)
+        update_google(tasks)
     sign_in.show_problem()
     if sign_in.permission() is None:  # they did not sign in, or it has just ended
         ask_to_sign_in()
@@ -236,43 +256,41 @@ def google_part(tasks):
 
     now = model.current_time()
     tasks = [task for task in tasks if controller.slots_to_come(task["slots"], now)]
-    missing = [task for task in tasks if task["plan_code"] not in times_in_google()]
+    missing = [task for task in tasks if task["plan_code"] not in tasks_in_google()]
     if missing:
-        if st.button(say("Add all the times to my Google Calendar"), icon=CALENDAR_ICON,
+        if st.button(say("Add it all to my Google Calendar"), icon=CALENDAR_ICON,
                      type="primary", width="stretch", size="large"):
             for task in missing:
                 put_in_google(task)
             st.rerun()
     elif tasks:
-        st.write(say("✅ These times are in your Google Calendar, in the new calendar **StartBy**. "
-                     "When you choose another day here, report your time or delete the task, they "
-                     "change there too."))
+        st.write(say("✅ Your work times and deadlines are in your Google Calendar, in the new "
+                     "calendar **StartBy**. When you choose another day here, report your time or "
+                     "delete a task, they change there too."))
 
 
-def show_slots(task):
-    """The time slots of a task.
+def show_events(task):
+    """The time slots of a task and its deadline.
 
     Without the sign-in, each one is a button that opens Google Calendar, because a link to it can
     hold only one event. The file for Apple Calendar holds them all.
     """
-    slots = controller.slots_to_come(task["slots"], model.current_time())
-    if not slots:
+    events = events_of(task)
+    *work, deadline = events
+    if not work:
         return
-    names = [say("{day}, {start} to {end}", day=common.long_date(start.date()),
-                 start=f"{start:%H:%M}", end=f"{end:%H:%M}") for start, end in slots]
     if sign_in.permission():
-        st.write("\n".join(f"- {name}" for name in names))
+        st.write("\n".join(f"- {name_of(event)}" for event in events))
         return
 
-    title, notes = name_and_notes(task)
-    st.write(say("**Without a sign-in:** tap a time to add it to Google Calendar."))
-    for name, slot in zip(names[:config.SLOTS_SHOWN], slots):
-        st.link_button(name, controller.google_calendar_link(slot, title, notes),
+    st.write(say("**Without a sign-in:** tap a time or the deadline to add it to Google Calendar."))
+    for event in [*work[:config.SLOTS_SHOWN], deadline]:
+        st.link_button(name_of(event), controller.google_calendar_link(event, notes_of(task)),
                        icon=CALENDAR_ICON, width="stretch")
-    if len(slots) > config.SLOTS_SHOWN:
+    if len(work) > config.SLOTS_SHOWN:
         st.caption(say("Later, the next times appear on the screen **Calendar**."))
     st.download_button(say("Add them all to Apple Calendar"),
-                       controller.calendar_file(task, slots, title, notes),
+                       controller.calendar_file(task, events, notes_of(task)),
                        file_name=f"startby-{task['plan_code']}.ics", mime="text/calendar",
                        icon=CALENDAR_ICON, key=f"file_{task['plan_code']}", on_click="ignore",
                        width="stretch")

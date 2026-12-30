@@ -172,27 +172,34 @@ def our_calendar(refresh_token):
     return calendar["id"]
 
 
-def replace_events(refresh_token, plan_code, slots, title, notes):
-    """Put the time slots of a task in our calendar, in place of its old ones.
+def replace_events(refresh_token, plan_code, events, notes):
+    """Put the events of a task in our calendar, in place of its old ones.
 
     Every event carries the plan code, and so we find the old ones. The ones that are over stay.
     """
-    events = f"calendars/{quote(our_calendar(refresh_token))}/events"
-    old_events = ask_calendar(refresh_token, "GET", events, params={
+    path = f"calendars/{quote(our_calendar(refresh_token))}/events"
+    old_events = ask_calendar(refresh_token, "GET", path, params={
         "privateExtendedProperty": f"plan_code={plan_code}",
         "timeMin": model.current_time().isoformat(),
         "maxResults": 250,
     })["items"]
     for event in old_events:
-        ask_calendar(refresh_token, "DELETE", f"{events}/{event['id']}")
-    for start, end in slots:
-        ask_calendar(refresh_token, "POST", events, json={
-            "summary": title,
-            "description": notes,
-            "start": {"dateTime": start.isoformat()},
-            "end": {"dateTime": end.isoformat()},
-            "reminders": {"useDefault": False, "overrides": [
-                {"method": "popup", "minutes": config.REMINDER_MINUTES}]},
-            "extendedProperties": {"private": {"plan_code": plan_code}},
-        })
+        ask_calendar(refresh_token, "DELETE", f"{path}/{event['id']}")
+    for event in events:
+        ask_calendar(refresh_token, "POST", path, json=for_google(event, plan_code, notes))
     busy_times.clear(refresh_token)  # so the next time we ask Google again
+
+
+def for_google(event, plan_code, notes):
+    """An event the way Google wants it. A deadline lasts all day, but it leaves the user free."""
+    time = "date" if event["all_day"] else "dateTime"
+    reminder = {"method": "popup", "minutes": config.REMINDER_MINUTES}
+    return {
+        "summary": event["title"],
+        "description": notes,
+        "start": {time: event["start"].isoformat()},
+        "end": {time: event["end"].isoformat()},
+        "transparency": "transparent" if event["all_day"] else "opaque",
+        "reminders": {"useDefault": False, "overrides": [] if event["all_day"] else [reminder]},
+        "extendedProperties": {"private": {"plan_code": plan_code}},
+    }

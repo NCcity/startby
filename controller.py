@@ -388,36 +388,55 @@ def has_time_for_all(task):
 
 # ---------- Google Calendar and Apple Calendar ----------
 
-def google_calendar_link(slot, title, notes):
-    """A link that opens Google Calendar with one time slot filled in. The user presses Save."""
-    start, end = slot
-    event = {
+def calendar_events(task, title, deadline_title, now):
+    """What goes into the user's own calendar: the time slots to come, and the deadline.
+
+    The deadline lasts all day. So its start and its end are days without a time, and it ends when
+    the next day begins.
+    """
+    events = [{"title": title, "start": start, "end": end, "all_day": False}
+              for start, end in slots_to_come(task["slots"], now)]
+    events.append({"title": deadline_title, "start": task["deadline"],
+                   "end": task["deadline"] + timedelta(days=1), "all_day": True})
+    return events
+
+
+def google_calendar_link(event, notes):
+    """A link that opens Google Calendar with one event filled in. The user presses Save."""
+    look = "%Y%m%d" if event["all_day"] else "%Y%m%dT%H%M%S"
+    values = {
         "action": "TEMPLATE",
-        "text": title,
+        "text": event["title"],
         "details": notes,
-        "dates": f"{start:%Y%m%dT%H%M%S}/{end:%Y%m%dT%H%M%S}",
+        "dates": f"{event['start']:{look}}/{event['end']:{look}}",
         "ctz": config.TIMEZONE,
+        "crm": "AVAILABLE" if event["all_day"] else "BUSY",  # a deadline leaves the day free
     }
-    return "https://calendar.google.com/calendar/render?" + urlencode(event)
+    return "https://calendar.google.com/calendar/render?" + urlencode(values)
 
 
-def world_time(moment):
-    """A moment the way a calendar file wants it: in world time, without a time zone."""
-    return f"{moment.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"
+def file_time(moment):
+    """A time the way a calendar file wants it: in world time, without a time zone."""
+    if isinstance(moment, datetime):
+        return f"{moment.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}"
+    return f"{moment:%Y%m%d}"  # a day without a time
 
 
-def calendar_file(task, slots, title, notes):
-    """Time slots of a task in one file, for Apple Calendar. Its lines follow a standard."""
+def calendar_file(task, events, notes):
+    """The events of a task in one file, for Apple Calendar. Its lines follow a standard."""
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//StartBy//StartBy//EN"]
-    for start, end in slots:
+    for event in events:
+        kind = ";VALUE=DATE" if event["all_day"] else ""
+        start = file_time(event["start"])
         lines += [
             "BEGIN:VEVENT",
-            f"UID:{task['plan_code']}-{world_time(start)}@startby",  # every event needs its own
-            f"DTSTAMP:{world_time(task['created_at'])}",
-            f"DTSTART:{world_time(start)}",
-            f"DTEND:{world_time(end)}",
-            f"SUMMARY:{text_for_file(title)}",
+            f"UID:{task['plan_code']}-{start}@startby",  # every event needs its own
+            f"DTSTAMP:{file_time(task['created_at'])}",
+            f"DTSTART{kind}:{start}",
+            f"DTEND{kind}:{file_time(event['end'])}",
+            f"SUMMARY:{text_for_file(event['title'])}",
             f"DESCRIPTION:{text_for_file(notes)}",
+            f"TRANSP:{'TRANSPARENT' if event['all_day'] else 'OPAQUE'}",  # is the user free or busy?
             "END:VEVENT",
         ]
     lines.append("END:VCALENDAR")

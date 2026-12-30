@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
+import icalendar
 import pandas as pd
 import pytest
 
@@ -516,8 +517,22 @@ SLOT = make_event("2027-01-06 17:00", "2027-01-06 18:30")
 NEXT_SLOT = make_event("2027-01-07 19:00", "2027-01-07 20:30")
 
 
-def test_the_google_calendar_link_has_the_time_filled_in():
-    link = controller.google_calendar_link(SLOT, "Math & more", "Code: AAAAA")
+def calendar_events(now="2027-01-04 07:00"):
+    """The events of a task with two time slots and its deadline on January 10."""
+    task = make_calendar_plan(slots=[SLOT, NEXT_SLOT])
+    return controller.calendar_events(task, "Math & more", "Deadline: Math", israel_time(now))
+
+
+def test_the_events_are_the_times_to_come_and_the_deadline():
+    work, next_work, deadline = calendar_events()
+    assert work == {"title": "Math & more", "start": SLOT[0], "end": SLOT[1], "all_day": False}
+    assert deadline == {"title": "Deadline: Math", "start": JAN_10, "end": date(2027, 1, 11),
+                        "all_day": True}
+    assert calendar_events(now="2027-01-06 19:00") == [next_work, deadline]
+
+
+def test_the_google_calendar_link_has_the_event_filled_in():
+    link = controller.google_calendar_link(calendar_events()[0], "Code: AAAAA")
     address, _, values = link.partition("?")
     assert address == "https://calendar.google.com/calendar/render"
     assert parse_qs(values) == {
@@ -526,21 +541,30 @@ def test_the_google_calendar_link_has_the_time_filled_in():
         "details": ["Code: AAAAA"],
         "dates": ["20270106T170000/20270106T183000"],
         "ctz": ["Asia/Jerusalem"],
+        "crm": ["BUSY"],
     }
 
 
-def test_the_calendar_file_has_an_event_for_every_time_slot():
-    file = controller.calendar_file(make_calendar_plan(), [SLOT, NEXT_SLOT], "Problem set, Math",
-                                    "One\nTwo")
+def test_the_link_for_a_deadline_is_for_the_whole_day():
+    values = parse_qs(controller.google_calendar_link(calendar_events()[-1], ""))
+    assert values["dates"] == ["20270110/20270111"]
+    assert values["crm"] == ["AVAILABLE"]  # the user is still free on this day
+
+
+def test_the_calendar_file_has_all_the_events():
+    file = controller.calendar_file(make_calendar_plan(), calendar_events(), "One\nTwo, three")
     lines = file.split("\r\n")
     assert lines[0] == "BEGIN:VCALENDAR" and lines[-2:] == ["END:VCALENDAR", ""]
-    assert lines.count("BEGIN:VEVENT") == lines.count("END:VEVENT") == 2
     assert "DTSTAMP:20270101T080000Z" in lines  # 10:00 in Israel is 8:00 in world time
-    assert "DTSTART:20270106T150000Z" in lines and "DTEND:20270106T163000Z" in lines
-    assert "DTSTART:20270107T170000Z" in lines and "DTEND:20270107T183000Z" in lines
-    assert len({line for line in lines if line.startswith("UID:")}) == 2
-    assert r"SUMMARY:Problem set\, Math" in lines
-    assert r"DESCRIPTION:One\nTwo" in lines
+    assert r"DESCRIPTION:One\nTwo\, three" in lines
+
+    # The package that reads a user's calendar can read our file too
+    work, next_work, deadline = icalendar.Calendar.from_ical(file).events
+    assert (work.start, work.end, work["SUMMARY"]) == (*SLOT, "Math & more")
+    assert (next_work.start, next_work["TRANSP"]) == (NEXT_SLOT[0], "OPAQUE")
+    assert (deadline.start, deadline.end) == (JAN_10, date(2027, 1, 11))
+    assert (deadline["SUMMARY"], deadline["TRANSP"]) == ("Deadline: Math", "TRANSPARENT")
+    assert len({event["UID"] for event in [work, next_work, deadline]}) == 3
 
 
 # ---------- Insights ----------

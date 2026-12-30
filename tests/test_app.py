@@ -496,8 +496,8 @@ def plan_and_add(app):
     return press(plan_a_task(app), ADD)
 
 
-ADD = "Add all the times to my Google Calendar"
-THEY_ARE_THERE = "These times are in your Google Calendar"
+ADD = "Add it all to my Google Calendar"
+THEY_ARE_THERE = "Your work times and deadlines are in your Google Calendar"
 
 
 def test_without_a_client_in_the_secrets_the_app_has_no_sign_in(tabs):
@@ -537,11 +537,13 @@ def test_after_the_sign_in_one_press_adds_all_the_times(tabs, google, screen):
     assert not time_buttons(app)
     # Now we know that the user is busy on January 4, so the work starts a day later
     assert "- Tuesday, January 5, 17:00 to 18:30\n- Wednesday, January 6" in all_text(app)
+    assert "- Deadline: Wednesday, February 3" in all_text(app)
     assert app.date_input[0].value == date(2027, 1, 5)
     assert google.our_events() == [] and THEY_ARE_THERE not in all_text(app)
 
     press(app, ADD)
     assert google.our_events() == ["2027-01-05T17:00", "2027-01-06T17:00", "2027-01-07T17:00"]
+    assert google.our_deadlines() == ["2027-02-03"]
     assert THEY_ARE_THERE in all_text(app)
     assert ADD not in [button.label for button in app.button]
     event = google.events["ours@example.com"][0]
@@ -604,9 +606,10 @@ def test_another_first_day_adds_nothing_if_the_user_did_not_ask_for_it(tabs, goo
 
 def test_a_deleted_task_is_gone_from_google_too(tabs, google, browser):
     app = plan_and_add(sign_in_with(google, open_app())).switch_page("views/my_calendar.py").run()
-    assert "delete them there too" not in all_text(app)
+    assert "delete it there too" not in all_text(app)
     press(app, "Yes, delete it")
-    assert google.our_events() == [] and browser["in_google"] == {}
+    assert google.our_events() == google.our_deadlines() == []
+    assert browser["in_google"] == {}
 
 
 def test_a_finished_task_is_gone_from_google_too(tabs, google):
@@ -651,7 +654,7 @@ def test_a_task_that_is_deleted_after_the_sign_in_ended_stays_in_google(tabs, go
     plan_and_add(sign_in_with(google, open_app()))
     browser["google"] = None
     app = press(open_app("my_calendar"), "Yes, delete it")
-    assert "please delete them yourself" in all_text(app)
+    assert "please delete it yourself" in all_text(app)
 
 
 def test_disconnecting_ends_the_sign_in(tabs, google, browser):
@@ -721,7 +724,7 @@ def test_if_a_deleted_task_stays_in_google_we_say_so(tabs, google):
     app = plan_and_add(sign_in_with(google, open_app())).switch_page("views/my_calendar.py").run()
     google.is_reachable = False
     press(app, "Yes, delete it")
-    assert "please delete them yourself" in all_text(app)
+    assert "please delete it yourself" in all_text(app)
     assert "There are no open tasks here" in all_text(app)
 
 
@@ -744,8 +747,8 @@ def test_the_hebrew_sign_in_has_no_english_left(tabs, google):
     app.date_input(key="plan_deadline").set_value(date(2027, 1, 20))
     press_main_button(app)
     assert not english_words(app)
-    press(app, "הוספת כל הזמנים ליומן Google שלי")
-    assert "הזמנים האלה נמצאים ביומן" in all_text(app)
+    press(app, "הוספת הכול ליומן Google שלי")
+    assert "ומועדי ההגשה נמצאים ביומן" in all_text(app)
     assert not english_words(app)
 
 
@@ -816,7 +819,8 @@ def test_a_planned_task_is_in_the_calendar(tabs):
 
 def time_buttons(app):
     """The texts of the buttons with the time slots, without the day."""
-    return [button.proto.label.split(", ")[-1] for button in app.get("link_button")]
+    labels = [button.proto.label for button in app.get("link_button")]
+    return [label.split(", ")[-1] for label in labels if not label.startswith("Deadline")]
 
 
 @pytest.mark.parametrize("screen", ["plan", "my_calendar"])
@@ -828,6 +832,9 @@ def test_every_work_day_can_go_to_google_calendar(tabs, screen):
     assert link.startswith("https://calendar.google.com/calendar/render?action=TEMPLATE")
     assert "Calculus+I" in link and "20270104T170000" in link  # the work starts today
     assert tabs["plans"].records[0]["plan_code"] in link
+    deadline = app.get("link_button")[-1].proto
+    assert deadline.label == "Deadline: Wednesday, February 3"
+    assert "text=Deadline%3A" in deadline.url and "Calculus+I" in deadline.url
 
 
 @pytest.mark.parametrize("screen", ["plan", "my_calendar"])
@@ -843,7 +850,7 @@ def test_the_user_can_choose_a_later_day_to_start(tabs, screen):
     first_day.set_value(date(2027, 1, 7)).run()
     assert [button.proto.label for button in app.get("link_button")] == [
         "Thursday, January 7, 17:00 to 18:30", "Friday, January 8, 17:00 to 18:30",
-        "Saturday, January 9, 17:00 to 18:00"]
+        "Saturday, January 9, 17:00 to 18:00", "Deadline: Wednesday, February 3"]
     app.switch_page("views/my_calendar.py").run()
     assert app.date_input[0].value == date(2027, 1, 7)
 
@@ -1017,7 +1024,7 @@ def test_insights_shows_the_courses_in_the_users_language(tabs):
     (config, "LOADED_AT", config.LOADED_AT, False),
     (config, "LOADED_AT", 0, True),  # our files changed after that
     (google_account, "config", "an older config", True),  # Streamlit missed this file
-])
+], ids=["no update", "an update", "an update with a new file"])
 def test_the_app_loads_our_files_again_after_an_update(monkeypatch, file, name, value,
                                                        loads_again):
     for ours in list(sys.modules):

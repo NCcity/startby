@@ -320,7 +320,7 @@ def show_times(plan):
                      "possible.", minutes=config.BREAK_MINUTES, hour=config.WORK_STARTS))
     times.warn_if_it_does_not_fit(plan)
     times.google_part([plan])
-    times.show_slots(plan)
+    times.show_events(plan)
 
 
 def show_report_later(plan):

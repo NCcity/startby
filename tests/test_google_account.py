@@ -1,6 +1,6 @@
 """Tests for the sign-in with Google. They use a pretend Google, so they never touch a real one."""
 
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
@@ -33,8 +33,14 @@ def israel(day, hour, minute=0):
     return datetime(2027, 1, day, hour, minute, tzinfo=ZoneInfo("Asia/Jerusalem"))
 
 
-def add_task(permission, plan_code, *slots):
-    google_account.replace_events(permission, plan_code, slots, "Essay", "Some notes")
+def add_task(permission, plan_code, *slots, deadline=None):
+    """Put a task in our calendar. Its deadline is a day in January."""
+    events = [{"title": "Essay", "start": start, "end": end, "all_day": False}
+              for start, end in slots]
+    if deadline:
+        events.append({"title": "Deadline: Essay", "start": date(2027, 1, deadline),
+                       "end": date(2027, 1, deadline + 1), "all_day": True})
+    google_account.replace_events(permission, plan_code, events, "Some notes")
 
 
 # ---------- Signing in ----------
@@ -124,6 +130,18 @@ def test_the_work_times_go_into_a_new_calendar(google, permission):
     assert event["reminders"]["overrides"] == [{"method": "popup", "minutes": 10}]
     assert google.our_events() == ["2027-01-05T17:00", "2027-01-06T17:00"]
     assert len(google.events["me@example.com"]) == 1  # we never change the user's own events
+
+
+def test_the_deadline_is_an_event_for_the_whole_day(google, permission):
+    add_task(permission, "AAAAA", (israel(5, 17), israel(5, 18)), deadline=10)
+    event = google.events["ours@example.com"][-1]
+    assert event["summary"] == "Deadline: Essay"
+    assert (event["start"], event["end"]) == ({"date": "2027-01-10"}, {"date": "2027-01-11"})
+    # The user is still free on this day. Our calendar counts too when we ask when they are busy
+    assert google_account.busy_times(permission)[-1] == (israel(5, 17), israel(5, 18))
+
+    add_task(permission, "AAAAA")  # the task is finished
+    assert google.our_deadlines() == []
 
 
 def test_new_times_replace_the_old_ones_of_the_same_task(google, permission):

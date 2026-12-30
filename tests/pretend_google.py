@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -94,23 +95,30 @@ class PretendGoogle:
         return answer({"items": [
             event for event in events
             if event["extendedProperties"]["private"]["plan_code"] == plan_code
-            and moment(event["end"]["dateTime"]) > moment(params["timeMin"])]})
+            and moment(event["end"]) > datetime.fromisoformat(params["timeMin"])]})
 
     def busy(self, calendar_id, first, last):
         """When the user is busy in this calendar, from the first moment to the last one."""
-        times = [(event["start"]["dateTime"], event["end"]["dateTime"])
-                 for event in self.events[calendar_id]]
-        return [{"start": start, "end": end} for start, end in times
-                if moment(start) < moment(last) and moment(end) > moment(first)]
+        first, last = datetime.fromisoformat(first), datetime.fromisoformat(last)
+        return [{"start": moment(event["start"]).isoformat(), "end": moment(event["end"]).isoformat()}
+                for event in self.events[calendar_id]
+                if moment(event["start"]) < last and moment(event["end"]) > first
+                and event.get("transparency") != "transparent"]
 
     def check_connection(self):
         if not self.is_reachable:
             raise requests.ConnectionError("no internet")
 
     def our_events(self):
-        """The start of every event in the calendar StartBy, such as 2027-01-05T17:00."""
+        """The start of the work times in the calendar StartBy, such as 2027-01-05T17:00."""
         return sorted(event["start"]["dateTime"][:16]
-                      for event in self.events.get("ours@example.com", []))
+                      for event in self.events.get("ours@example.com", [])
+                      if "dateTime" in event["start"])
+
+    def our_deadlines(self):
+        """The days with a deadline in the calendar StartBy, such as 2027-01-20."""
+        return sorted(event["start"]["date"] for event in self.events.get("ours@example.com", [])
+                      if "date" in event["start"])
 
 
 def answer(content, status=200):
@@ -123,5 +131,8 @@ def make_event(start, end, **fields):
     return {"start": {"dateTime": start}, "end": {"dateTime": end}, **fields}
 
 
-def moment(text):
-    return datetime.fromisoformat(text)
+def moment(when):
+    """The start or the end of an event as a time. A day without a time begins at midnight."""
+    if "date" in when:
+        return datetime.fromisoformat(when["date"]).replace(tzinfo=ZoneInfo(config.TIMEZONE))
+    return datetime.fromisoformat(when["dateTime"])
