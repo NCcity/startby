@@ -31,19 +31,13 @@ wake it.
 
 The code is in `controller.py`, in this order. All the numbers are in `config.py`.
 
-1. **The estimate.** Google's AI gets the assignment, as a PDF or as text, and looks at every
-   question by itself. It estimates the parts that depend on the question, and `controller.py`
-   adds the time to read and to write:
-
-   | Part of the work | Its minutes |
-   |---|---|
-   | The steps | The AI goes through the question as an average student, and gives every step its minutes |
-   | Trial and error | The AI estimates how long the student is stuck, tries a wrong way and corrects mistakes |
-   | Reading | The words to read, at 250, 180 or 130 words a minute for an easy, medium or hard question |
-   | Writing | The words to write, at 250 words an hour, with planning and correcting |
-
-   The estimate is the sum of all these minutes. The number of questions or pages does not count,
-   only the work in them. The instructions for the AI are `AI_ROLE` in `config.py`.
+1. **The estimate.** Google's AI gets the assignment, as a PDF or as text. It goes through every
+   question by itself, the way an average college student would, and gives each step its minutes:
+   understanding what is asked, reading, looking things up, working it out, writing it down and
+   checking it. Trial and error gets its own minutes: being stuck, trying a wrong way and
+   correcting mistakes. The estimate is the sum of all these minutes. The number of questions or
+   pages does not count, only the work in them. The instructions for the AI are `AI_ROLE` in
+   `config.py`.
 2. **The correction.** Every report has a ratio: the real hours divided by the estimated hours. We
    use the reports of the same task type. First the reports from other courses move the starting
    factor. Then the reports from the same course correct it, so they count the most. With only a
@@ -57,10 +51,11 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
 
 If no AI answers, the app says so and keeps what the user typed. It never makes up an estimate.
 
-The reading and writing speeds come from the
+We tell the AI how fast an average student reads and writes. These speeds come from the
 [Workload Estimator](https://cat.wfu.edu/resources/workload/estimationdetails/) of Wake Forest
-University. For writing, it has a table from 45 minutes to 5 hours for 250 words, and we chose its
-number for a student's own thoughts with a little drafting. That table rests on only one study.
+University. For writing, it has a table from 45 minutes to 5 hours for 250 words, and we chose one
+hour, its number for a student's own thoughts with a little drafting. That table rests on only one
+study.
 
 ## What we save
 

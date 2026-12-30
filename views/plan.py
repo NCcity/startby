@@ -153,18 +153,13 @@ def show_questions(questions):
 
 
 def steps_of(question):
-    """The lines that open after a tap: each part of the work on a question, with its minutes."""
-    lines = [
-        (say("Reading"), controller.reading_minutes(question)),
-        *[(html.escape(step["step"]), step["minutes"]) for step in question["steps"]],
-        (say("Trial and error"), question["trial_and_error"]),
-        (say("Writing"), controller.writing_minutes(question)),
-    ]
-    text = f"<span>{say('How hard is it?')}</span><i>{say(question['level'])}</i>"
-    for name, minutes in lines:
-        if minutes > 0:
-            text += f"<span>{name}</span><i>{say('{minutes} min', minutes=minutes)}</i>"
-    return text
+    """The lines that open after a tap: every step of a question with its minutes."""
+    lines = f"<span>{say('How hard is it?')}</span><i>{say(question['level'])}</i>"
+    for step in question["steps"]:
+        lines += (f"<span>{html.escape(step['step'])}</span>"
+                  f"<i>{say('{minutes} min', minutes=step['minutes'])}</i>")
+    return lines + (f"<span>{say('Trial and error')}</span>"
+                    f"<i>{say('{minutes} min', minutes=question['trial_and_error'])}</i>")
 
 
 def show_next_steps(plan):

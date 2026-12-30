@@ -187,21 +187,9 @@ def test_evidence_levels(report_count, level):
 
 # ---------- The estimate ----------
 
-@pytest.mark.parametrize("level, minutes", [("easy", 2), ("medium", 3), ("hard", 4)])
-def test_reading_takes_longer_if_the_material_is_harder(level, minutes):
-    question = make_question(level=level, words_to_read=500)
-    assert controller.reading_minutes(question) == minutes
-
-
-@pytest.mark.parametrize("words, minutes", [(0, 0), (1, 1), (42, 10), (250, 60)])
-def test_writing_a_text(words, minutes):
-    assert controller.writing_minutes(make_question(words_to_write=words)) == minutes
-
-
-def test_the_time_of_a_question_is_the_time_of_all_its_parts():
+def test_the_time_of_a_question_is_the_time_of_its_steps_and_of_trial_and_error():
     steps = [{"step": "Draw it", "minutes": 7}, {"step": "Check it", "minutes": 5}]
-    question = make_question(steps=steps, trial_and_error=20, words_to_read=250, words_to_write=42)
-    assert controller.question_minutes(question) == 7 + 5 + 20 + 1 + 10
+    assert controller.question_minutes(make_question(steps=steps, trial_and_error=20)) == 32
 
 
 @pytest.mark.parametrize("minutes, hours", [

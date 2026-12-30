@@ -189,7 +189,7 @@ NO_ANSWER = "The AI can't read the assignment right now. Please try again in a m
 QUESTION_FIELDS = {
     "name": {"type": "string", "description": "The number of the question, such as 2b"},
     "work": {"type": "string", "description": "What to do, in 3 to 8 words"},
-    "level": {"type": "string", "enum": list(config.READING_SPEED)},
+    "level": {"type": "string", "enum": config.LEVELS},
     "steps": {"type": "array", "items": {
         "type": "object",
         "properties": {
@@ -199,10 +199,6 @@ QUESTION_FIELDS = {
         "required": ["step", "minutes"],
     }},
     "trial_and_error": {"type": "integer", "description": "The minutes for trial and error"},
-    "words_to_read": {"type": "integer", "description": "Words of the texts that the student has "
-                      "to read, such as a chapter, an article or lecture notes"},
-    "words_to_write": {"type": "integer", "description": "Words of text in the answer, such as "
-                       "explanations or an essay. Calculations and code don't count"},
 }
 
 # What an answer must look like: a list of questions with these fields
@@ -239,11 +235,11 @@ def first_answer(request):
 
 def is_complete(question):
     """Did the AI fill in all the fields, with a level that we know?"""
-    return set(QUESTION_FIELDS) <= set(question) and question["level"] in config.READING_SPEED
+    return set(QUESTION_FIELDS) <= set(question) and question["level"] in config.LEVELS
 
 
 def read_assignment(pdf, text, about, language):
-    """The questions of an assignment, with the steps, the minutes and the words of each one.
+    """The questions of an assignment, with the steps and the minutes of each one.
 
     pdf is the content of a file, or None. text is what the user pasted, or an empty text.
     We save nothing of the assignment. The answer is a list of dictionaries.

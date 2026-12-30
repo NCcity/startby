@@ -99,9 +99,7 @@ TEXTS = {
     "easy": "קלה",
     "medium": "בינונית",
     "hard": "קשה",
-    "Reading": "קריאה",
     "Trial and error": "ניסוי וטעייה",
-    "Writing": "כתיבה",
     "Put it in your calendar": "הוסיפו ליומן שלכם",
     "Keep your plan code": "שמרו את קוד התכנון",
     "When you finish, enter this code under **Report time** and tell us how long it really took. "

@@ -4,8 +4,7 @@
 def make_question(minutes=0, **changes):
     """One question the way the AI describes it. The changes replace some of its fields."""
     question = {"name": "1", "work": "Find the price", "level": "easy",
-                "steps": [{"step": "Solve it", "minutes": minutes}], "trial_and_error": 0,
-                "words_to_read": 0, "words_to_write": 0}
+                "steps": [{"step": "Solve it", "minutes": minutes}], "trial_and_error": 0}
     return {**question, **changes}
 
 

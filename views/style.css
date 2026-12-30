@@ -202,7 +202,7 @@ ul.questions {
     cursor: pointer;
 }
 
-/* What opens after a tap: each part of the work with its minutes */
+/* What opens after a tap: every step with its minutes */
 .questions div {
     display: grid;
     grid-template-columns: 1fr auto;

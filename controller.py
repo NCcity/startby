@@ -38,31 +38,11 @@ def finished_tasks(plans, reports, test_mode):
     return tasks
 
 
-def round_up(number):
-    """The next whole number. The first rounding hides tiny computer errors, such as 30.0000001."""
-    return math.ceil(round(number, config.ROUNDING_DIGITS))
-
-
 # ---------- The estimate ----------
 
-def reading_minutes(question):
-    """The time to read the texts. The harder the material, the slower a student reads."""
-    return round_up(question["words_to_read"] / config.READING_SPEED[question["level"]])
-
-
-def writing_minutes(question):
-    """The time to plan, write and correct the text of the answer."""
-    return round_up(question["words_to_write"] / config.WRITING_SPEED)
-
-
 def question_minutes(question):
-    """The time an average student needs for one question.
-
-    The AI estimated the steps and the trial and error, and we add the reading and the writing.
-    """
-    steps = sum(step["minutes"] for step in question["steps"])
-    return (steps + question["trial_and_error"]
-            + reading_minutes(question) + writing_minutes(question))
+    """The time an average student needs for one question: all its steps, and trial and error."""
+    return sum(step["minutes"] for step in question["steps"]) + question["trial_and_error"]
 
 
 def total_hours(questions):
@@ -144,7 +124,8 @@ def finish_date(deadline):
 
 def work_days(expected, hours_per_day):
     """How many days of work are needed. Part of a day counts as a full day."""
-    return round_up(expected / hours_per_day)
+    days = round(expected / hours_per_day, config.ROUNDING_DIGITS)
+    return math.ceil(days)
 
 
 def start_date(expected, hours_per_day, deadline):

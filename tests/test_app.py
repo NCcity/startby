@@ -68,17 +68,16 @@ def test_planning_a_task_shows_a_start_date_and_a_code(tabs):
 
 def test_the_answer_shows_the_time_of_every_question(tabs, monkeypatch):
     question = make_question(name="<2>", work="Show that a < b", level="medium",
-                             steps=[{"step": "Show that c > a", "minutes": 10}], trial_and_error=20,
-                             words_to_read=900, words_to_write=84)
+                             steps=[{"step": "Show that c > a", "minutes": 35}], trial_and_error=20)
     monkeypatch.setattr(model, "read_assignment", lambda **assignment: [question])
     app = plan_a_task(open_app())
     html = " ".join(part.proto.body for part in app.get("html"))
-    assert "<i>55 min</i>" in html  # 10 + 20, and 5 to read and 20 to write
-    assert "<span>Reading</span><i>5 min</i>" in html
+    assert "<i>55 min</i>" in html
+    assert "<span>Show that c &gt; a</span><i>35 min</i>" in html
     assert "<span>Trial and error</span><i>20 min</i>" in html
     assert "<i>medium</i>" in html
     # The text of the AI can't change our page, because < becomes &lt;
-    assert "&lt;2&gt;" in html and "that a &lt; b" in html and "that c &gt; a" in html
+    assert "&lt;2&gt;" in html and "Show that a &lt; b" in html
 
 
 def test_a_pdf_works_too(tabs, monkeypatch):

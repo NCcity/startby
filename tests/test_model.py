@@ -206,7 +206,6 @@ def test_the_ai_describes_every_question(monkeypatch):
 def test_we_ask_the_ai_for_every_field():
     question = model.AI_ANSWER["properties"]["questions"]["items"]
     assert set(question["required"]) == set(make_question())
-    assert question["properties"]["level"]["enum"] == ["easy", "medium", "hard"]
 
 
 def test_the_ai_gets_the_file_and_the_text(monkeypatch):
