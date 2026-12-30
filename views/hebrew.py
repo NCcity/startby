@@ -71,14 +71,18 @@ TEXTS = {
     "Deadline: {task}": "הגשה: {task}",
     "Add it all to my Google Calendar": "הוספת הכול ליומן Google שלי",
     "✅ Your work times and deadlines are in your Google Calendar, in the new calendar **StartBy**. "
-    "When you choose another day here, report your time or delete a task, they change there too.":
+    "When you choose another day or time here, report your time or delete a task, they change there "
+    "too.":
         "✅ זמני העבודה ומועדי ההגשה נמצאים ביומן Google שלכם, ביומן החדש **StartBy**. אם תבחרו כאן "
-        "יום אחר, תדווחו כמה זמן זה לקח או תמחקו מטלה, הם ישתנו גם שם.",
+        "יום אחר או שעה אחרת, תדווחו כמה זמן זה לקח או תמחקו מטלה, הם ישתנו גם שם.",
     "{day}, {start} to {end}": "{day}, {start} עד {end}",
     "When to work": "מתי לעבוד",
     "When do you want to start?": "מתי אתם רוצים להתחיל?",
     "The earlier you start, the better. {date} is the latest day.":
         "כמה שתתחילו מוקדם יותר, כך עדיף. היום האחרון להתחיל הוא {date}.",
+    "At what time?": "באיזו שעה?",
+    "You are free at these times.": "בשעות האלה אתם פנויים.",
+    "You work for {hours}.": "משך העבודה: {hours}.",
     "The planned times are over. If there is still work to do, choose a new day.":
         "הזמנים שתכננו כבר עברו. אם נשארה עבודה, בחרו יום חדש.",
     "Later, the next times appear on the screen **Calendar**.":
@@ -183,10 +187,10 @@ TEXTS = {
     "medium": "בינונית",
     "hard": "קשה",
     "Trial and error": "ניסוי וטעייה",
-    "These times are free in your calendar, with a break of at least {minutes} minutes before and "
-    "after everything else. They are as close to {hour}:00 as possible.":
-        "הזמנים האלה פנויים ביומן שלכם, עם הפסקה של לפחות {minutes} דקות לפני ואחרי כל דבר אחר. הם "
-        "הכי קרובים שאפשר לשעה {hour}:00.",
+    "We look for free time in your calendar that is close to {hour}:00, with a break of at least "
+    "{minutes} minutes before and after everything else.":
+        "אנחנו מחפשים ביומן שלכם זמן פנוי שקרוב לשעה {hour}:00, עם הפסקה של לפחות {minutes} דקות "
+        "לפני ואחרי כל דבר אחר.",
     "We don't know when you are busy, so we suggest times around {hour}:00. Connect your calendar, "
     "and we look for free time in it.":
         "אנחנו לא יודעים מתי אתם עסוקים, אז אנחנו מציעים זמנים סביב השעה {hour}:00. חברו את היומן "

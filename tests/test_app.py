@@ -578,6 +578,35 @@ def test_another_first_day_moves_the_times_in_google_too(tabs, google):
     assert THEY_ARE_THERE in all_text(app)
 
 
+def test_another_time_on_the_first_day_changes_in_google_too(tabs, google):
+    app = plan_and_add(sign_in_with(google, open_app()))
+    times = start_times(app).options
+    start_times(app).select(times[0]).run()
+    assert google.our_events() == ["2027-01-05T08:00", "2027-01-06T17:00", "2027-01-07T17:00"]
+    assert THEY_ARE_THERE in all_text(app)
+    assert "17:00" in times and start_times(app).options == times  # so they can still go back
+
+
+def test_a_task_that_went_to_google_without_its_deadline_gets_it(tabs, google):
+    app = plan_and_add(sign_in_with(google, open_app()))
+    deadlines = google.our_deadlines()
+    # The way it was before we added deadlines too
+    google.events["ours@example.com"].pop()
+    memory = app.session_state["memory"]
+    memory["in_google"] = memory["times"]
+    app.run()
+    assert len(deadlines) == 1 and google.our_deadlines() == deadlines
+
+
+def test_a_late_task_has_its_deadline_in_google_only_once(tabs, google, monkeypatch):
+    app = press(plan_a_task(sign_in_with(google, open_app()), days_until_deadline=3), ADD)
+    set_clock(monkeypatch, day=8)  # the deadline was yesterday
+    app.run()
+    app.date_input[0].set_value(date(2027, 1, 8)).run()
+    assert "2027-01-08T17:00" in google.our_events()
+    assert google.our_deadlines() == ["2027-01-07"]
+
+
 def test_the_field_shows_the_day_on_which_the_work_really_starts(tabs, google):
     google.events["me@example.com"].append(make_event("2027-01-07T05:00:00Z",
                                                       "2027-01-07T21:00:00Z"))
@@ -855,10 +884,56 @@ def test_the_user_can_choose_a_later_day_to_start(tabs, screen):
     assert app.date_input[0].value == date(2027, 1, 7)
 
 
+def start_times(app):
+    """The free times on the first day, for the user to choose from."""
+    question = app.pills[-1]
+    assert question.label == "At what time?"
+    return question
+
+
+@pytest.mark.parametrize("screen", ["plan", "my_calendar"])
+def test_the_user_can_choose_a_time_on_the_first_day(tabs, screen, browser):
+    app = plan_a_task(open_app())
+    app.date_input[0].set_value(date(2027, 1, 7)).run()
+    app.switch_page(f"views/{screen}.py").run()
+    question = start_times(app)
+    assert question.options == [f"{hour:02}:00" for hour in range(8, 21)]
+    assert question.value[0].hour == 17
+    assert "You work for 1.5 hours." in captions(app)
+    assert "You are free at these times" not in captions(app)  # we don't know that
+
+    question.select(question.options[1]).run()
+    assert time_buttons(app) == ["09:00 to 10:30", "17:00 to 18:30", "17:00 to 18:00"]
+    assert start_times(app).value[0].hour == 9
+    app = open_app("my_calendar")  # the next visit
+    assert app.date_input[0].value == date(2027, 1, 7) and time_buttons(app)[0] == "09:00 to 10:30"
+
+
+def test_the_times_to_choose_from_are_free(tabs, own_calendar):
+    app = plan_a_task(connect_calendar(open_app()), hours_per_day=2, days_until_deadline=2)
+    assert start_times(app).options == ["08:00", "09:00", "10:00", "19:30", "20:30"]
+    assert "You are free at these times. You work for 1.5 hours." in captions(app)
+
+
+def test_if_only_one_time_is_free_there_is_no_question(tabs, own_calendar):
+    app = plan_a_task(connect_calendar(open_app()), days_until_deadline=1)
+    assert time_buttons(app) == ["08:00 to 11:30", "19:30 to 20:00"]
+    assert "At what time?" not in [question.label for question in app.pills]
+
+
+def test_two_tasks_are_never_at_the_same_time(tabs):
+    app = plan_a_task(open_app())
+    press(app, "Plan another task")
+    app = plan_a_task(app)  # 17:00 to 18:30 belongs to the first task, and it needs a break too
+    assert start_times(app).options == [
+        "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "19:00", "20:00"]
+
+
 def test_work_that_has_to_start_today_has_no_other_day(tabs):
     app = plan_a_task(open_app(), days_until_deadline=3)
     assert app.title[0].value == "Start by Monday, January 4"
     assert not app.date_input
+    assert start_times(app).options  # but it has other times
 
 
 def test_when_the_planned_times_are_over_the_user_can_choose_a_new_day(tabs, monkeypatch):
@@ -867,6 +942,7 @@ def test_when_the_planned_times_are_over_the_user_can_choose_a_new_day(tabs, mon
     set_clock(monkeypatch, day=6, hour=12)
     app.run()
     assert time_buttons(app) == ["17:00 to 18:00"]  # only the last time is still to come
+    assert start_times(app).value[0].day == 6
 
     set_clock(monkeypatch, day=6, hour=18)
     app.run()
@@ -880,7 +956,7 @@ def test_when_the_planned_times_are_over_the_user_can_choose_a_new_day(tabs, mon
 def test_the_work_goes_into_the_free_time_of_a_connected_calendar(tabs, own_calendar, monkeypatch):
     app = connect_calendar(open_app())
     app = plan_a_task(app, days_until_deadline=2, hours_per_day=2)
-    assert "These times are free in your calendar, with a break of at least 30" in all_text(app)
+    assert "We look for free time in your calendar that is close to 17:00" in all_text(app)
     times = ["19:30 to 21:00", "17:00 to 19:30"]  # after the shift, and more on the free day
     assert time_buttons(app) == times
 

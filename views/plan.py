@@ -310,14 +310,15 @@ def show_times(plan):
     st.subheader(say("When to work"))
     plan["slots"] = times.slots_of(plan)
     times.ask_first_day(plan)
+    times.ask_first_time(plan)
     if times.my_events() is None:
         st.write(say("We don't know when you are busy, so we suggest times around {hour}:00. "
                      "Connect your calendar, and we look for free time in it.",
                      hour=config.WORK_STARTS))
     else:
-        st.write(say("These times are free in your calendar, with a break of at least {minutes} "
-                     "minutes before and after everything else. They are as close to {hour}:00 as "
-                     "possible.", minutes=config.BREAK_MINUTES, hour=config.WORK_STARTS))
+        st.write(say("We look for free time in your calendar that is close to {hour}:00, with a "
+                     "break of at least {minutes} minutes before and after everything else.",
+                     hour=config.WORK_STARTS, minutes=config.BREAK_MINUTES))
     times.warn_if_it_does_not_fit(plan)
     times.google_part([plan])
     times.show_events(plan)

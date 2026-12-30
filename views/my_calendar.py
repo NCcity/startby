@@ -60,6 +60,7 @@ def show_task(task, today):
         if task["slots"]:
             with st.expander(say("When to work"), icon="📅"):
                 times.ask_first_day(task)
+                times.ask_first_time(task)
                 times.show_events(task)
         with st.container(horizontal=True, vertical_alignment="center"):
             st.page_link("views/report.py", label=say("Report time"), icon="⏱️",

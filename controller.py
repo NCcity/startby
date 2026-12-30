@@ -340,17 +340,34 @@ def work_by_day(task, first_day, free_hours, knows_calendar):
     return work
 
 
-def free_slot(day, hours, events, now):
-    """The free time slot on this day that starts closest to WORK_STARTS, or None.
+def free_slots(day, hours, events, now):
+    """All the free time slots of this length on a day. One can start at every half hour.
 
-    A time slot is a pair, like an event: its start and its end. It lasts as long as the hours.
+    A time slot is a pair, like an event: its start and its end.
     """
-    best_start = datetime.combine(day, time(config.WORK_STARTS), now.tzinfo)
     end_of_day = datetime.combine(day, time(config.DAY_ENDS), now.tzinfo)
     slots = [(start, start + timedelta(hours=hours)) for start in half_hours(day, now)]
-    slots = [(start, end) for start, end in slots
-             if end <= end_of_day and is_free(start, end, events)]
-    return min(slots, key=lambda slot: abs(slot[0] - best_start), default=None)
+    return [(start, end) for start, end in slots
+            if end <= end_of_day and is_free(start, end, events)]
+
+
+def best_slot(day, hours, events, now):
+    """The free time slot on this day that starts closest to WORK_STARTS, or None."""
+    best_start = datetime.combine(day, time(config.WORK_STARTS), now.tzinfo)
+    return min(free_slots(day, hours, events, now),
+               key=lambda slot: abs(slot[0] - best_start), default=None)
+
+
+def slots_to_choose(slot, events, now):
+    """The free time slots that the user can choose from, in place of this one.
+
+    They are on the same day and just as long. The one that we have now is always there too.
+    """
+    choice = []
+    for start, end in free_slots(slot[0].date(), slot_hours([slot]), events, now):
+        if not choice or start - choice[-1][0] >= timedelta(minutes=config.CHOICE_MINUTES):
+            choice.append((start, end))
+    return sorted({slot, *choice})
 
 
 def time_slots(task, first_day, events, knows_calendar, now):
@@ -365,7 +382,7 @@ def time_slots(task, first_day, events, knows_calendar, now):
     for day, hours_left in work_by_day(task, first_day, free_hours, knows_calendar).items():
         hours = hours_left
         while hours > 0:
-            slot = free_slot(day, hours, events + slots, now)
+            slot = best_slot(day, hours, events + slots, now)
             if slot is None:
                 hours -= 0.5
             else:
@@ -389,15 +406,16 @@ def has_time_for_all(task):
 # ---------- Google Calendar and Apple Calendar ----------
 
 def calendar_events(task, title, deadline_title, now):
-    """What goes into the user's own calendar: the time slots to come, and the deadline.
+    """What goes into the user's own calendar: the time slots and the deadline, if still to come.
 
     The deadline lasts all day. So its start and its end are days without a time, and it ends when
     the next day begins.
     """
     events = [{"title": title, "start": start, "end": end, "all_day": False}
               for start, end in slots_to_come(task["slots"], now)]
-    events.append({"title": deadline_title, "start": task["deadline"],
-                   "end": task["deadline"] + timedelta(days=1), "all_day": True})
+    if task["deadline"] >= now.date():
+        events.append({"title": deadline_title, "start": task["deadline"],
+                       "end": task["deadline"] + timedelta(days=1), "all_day": True})
     return events
 
 

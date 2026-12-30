@@ -445,6 +445,23 @@ def test_the_work_starts_today_or_on_the_day_that_the_user_chose(first_day, days
     assert slots == [f"{day} 17:00 to 18:30" for day in days[:3]] + [f"{days[3]} 17:00 to 17:30"]
 
 
+@pytest.mark.parametrize("now, slot, events, starts", [
+    ("07:00", ("17:00", "20:00"), [],
+     ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00",
+      "18:00", "19:00"]),
+    ("07:00", ("19:30", "21:00"), [("10:00", "19:00")], ["08:00", "19:30", "20:30"]),
+    ("14:10", ("17:00", "20:00"), [], ["14:30", "15:30", "16:30", "17:00", "17:30", "18:30"]),
+    ("07:00", ("17:00", "19:00"), [("08:00", "16:30"), ("19:30", "22:00")], ["17:00"]),
+    ("17:40", ("17:00", "20:00"), [], ["17:00", "18:00", "19:00"]),  # they have already started
+])
+def test_the_user_can_choose_from_the_free_times_of_the_day(now, slot, events, starts):
+    slot, *events = [make_event(f"2027-01-04 {start}", f"2027-01-04 {end}")
+                     for start, end in [slot, *events]]
+    choice = controller.slots_to_choose(slot, events, israel_time(f"2027-01-04 {now}"))
+    assert [f"{start:%H:%M}" for start, end in choice] == starts
+    assert {end - start for start, end in choice} == {slot[1] - slot[0]}  # all just as long
+
+
 def test_the_hours_stay_the_same_next_to_another_task():
     other_task = make_event("2027-01-07 17:00", "2027-01-07 18:30")
     task = make_calendar_plan(expected_hours=4.5)
@@ -529,6 +546,8 @@ def test_the_events_are_the_times_to_come_and_the_deadline():
     assert deadline == {"title": "Deadline: Math", "start": JAN_10, "end": date(2027, 1, 11),
                         "all_day": True}
     assert calendar_events(now="2027-01-06 19:00") == [next_work, deadline]
+    assert calendar_events(now="2027-01-10 20:00") == [deadline]
+    assert calendar_events(now="2027-01-11 07:00") == []  # it is over too
 
 
 def test_the_google_calendar_link_has_the_event_filled_in():
@@ -555,6 +574,7 @@ def test_the_calendar_file_has_all_the_events():
     file = controller.calendar_file(make_calendar_plan(), calendar_events(), "One\nTwo, three")
     lines = file.split("\r\n")
     assert lines[0] == "BEGIN:VCALENDAR" and lines[-2:] == ["END:VCALENDAR", ""]
+    assert "DTSTART;VALUE=DATE:20270110" in lines  # the whole day of the deadline
     assert "DTSTAMP:20270101T080000Z" in lines  # 10:00 in Israel is 8:00 in world time
     assert r"DESCRIPTION:One\nTwo\, three" in lines
 

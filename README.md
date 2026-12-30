@@ -60,13 +60,14 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    day gets a time slot, as long as the hours of that day. The app looks for the free time that is
    closest to 17:00, between the user's events and their other tasks, with a break of half an hour
    before and after each of them. It splits the hours if no free time is long enough. If the
-   deadline is too close, it looks for more hours a day, up to 12.
+   deadline is too close, it looks for more hours a day, up to 12. For the first day the app also
+   shows the other free times, one for every hour, and the user can choose one of them.
 6. **From here to the user's calendar.** After the sign-in with Google, one button puts all the
    time slots and the deadline in a new calendar with the name StartBy. If the user then chooses
-   another day, reports their time or deletes the task, they change there too. Without the sign-in,
-   every time slot and the deadline have their own button, because a link to Google Calendar can
-   hold only one event. For Apple Calendar one file holds them all. The deadline is an event for
-   the whole day, and it does not count as busy time.
+   another day or time, reports their time or deletes the task, they change there too. Without the
+   sign-in, every time slot and the deadline have their own button, because a link to Google
+   Calendar can hold only one event. For Apple Calendar one file holds them all. The deadline is an
+   event for the whole day, and it does not count as busy time.
 
 The 20%, the hours of the day, 17:00 and the break are our own choices. In a normal week, 20% gives
 about 2 hours a day. In an

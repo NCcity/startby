@@ -59,8 +59,14 @@ def my_events():
 
 
 def busy_times():
-    """The events in the user's calendars, and the time slots of their tasks."""
-    return (my_events() or []) + [slot for slots in my_slots().values() for slot in slots]
+    """The events in the user's calendars, and the time slots of their tasks.
+
+    Google Calendar has these time slots too, but maybe still at their old times. So we leave out
+    what we put there.
+    """
+    in_google = [slot for times in tasks_in_google().values() for slot in times]
+    events = [event for event in my_events() or [] if as_texts(event) not in in_google]
+    return events + [slot for slots in my_slots().values() for slot in slots]
 
 
 def free_hours_until(deadline):
@@ -87,6 +93,12 @@ def my_slots():
             for plan_code, times in my_times().items()}
 
 
+def as_texts(slot):
+    """A time slot the way the browser keeps it: the texts of its start and its end."""
+    start, end = slot
+    return [start.isoformat(), end.isoformat()]
+
+
 def first_days():
     """The days on which the user wants to start: a dictionary with the day for each plan code."""
     return memory.recall("first_days") or {}
@@ -104,8 +116,12 @@ def find_slots(task):
     events = [event for event in busy_times() if event not in old_slots]
     slots = controller.time_slots(task, first_day, events,
                                   knows_calendar=my_events() is not None, now=now)
-    times = [[start.isoformat(), end.isoformat()] for start, end in slots]
-    memory.remember("times", {**my_times(), task["plan_code"]: times})
+    remember_slots(task["plan_code"], slots)
+
+
+def remember_slots(plan_code, slots):
+    """Keep the time slots of a task in the browser."""
+    memory.remember("times", {**my_times(), plan_code: [as_texts(slot) for slot in slots]})
 
 
 def slots_of(task):
@@ -174,6 +190,37 @@ def change_first_day(task):
         return  # they emptied the field, so it gets its day back
     memory.remember("first_days", {**first_days(), plan_code: first_day.isoformat()})
     find_slots(task)
+
+
+def ask_first_time(task):
+    """The free times on the first day, so the user can choose one. The other days stay the same."""
+    now = model.current_time()
+    slots = controller.slots_to_come(task["slots"], now)
+    if not slots:
+        return
+    first = slots[0]
+    events = [event for event in busy_times() if event != first]
+    choice = controller.slots_to_choose(first, events, now)
+    if len(choice) == 1:
+        return  # there is no other free time on this day
+
+    key = f"first_time_{task['plan_code']}"
+    state[key] = first
+    st.pills(say("At what time?"), choice, format_func=lambda slot: f"{slot[0]:%H:%M}", key=key,
+             required=True, on_change=lambda: change_first_time(task, first), size="large")
+    hours = common.count(controller.slot_hours([first]), "hour")
+    note = say("You work for {hours}.", hours=hours)
+    if my_events() is not None:
+        note = f"{say('You are free at these times.')} {note}"
+    st.caption(note)
+
+
+def change_first_time(task, old_slot):
+    """Runs when the user chooses another time on the first day."""
+    plan_code = task["plan_code"]
+    new_slot = state[f"first_time_{plan_code}"]
+    other_slots = [slot for slot in my_slots()[plan_code] if slot != old_slot]
+    remember_slots(plan_code, sorted([*other_slots, new_slot]))
 
 
 def warn_if_it_does_not_fit(task):
@@ -265,8 +312,8 @@ def google_part(tasks):
             st.rerun()
     elif tasks:
         st.write(say("✅ Your work times and deadlines are in your Google Calendar, in the new "
-                     "calendar **StartBy**. When you choose another day here, report your time or "
-                     "delete a task, they change there too."))
+                     "calendar **StartBy**. When you choose another day or time here, report your "
+                     "time or delete a task, they change there too."))
 
 
 def show_events(task):
@@ -276,7 +323,8 @@ def show_events(task):
     hold only one event. The file for Apple Calendar holds them all.
     """
     events = events_of(task)
-    *work, deadline = events
+    work = [event for event in events if not event["all_day"]]
+    deadline = [event for event in events if event["all_day"]]  # empty if it is over
     if not work:
         return
     if sign_in.permission():
@@ -284,7 +332,7 @@ def show_events(task):
         return
 
     st.write(say("**Without a sign-in:** tap a time or the deadline to add it to Google Calendar."))
-    for event in [*work[:config.SLOTS_SHOWN], deadline]:
+    for event in work[:config.SLOTS_SHOWN] + deadline:
         st.link_button(name_of(event), controller.google_calendar_link(event, notes_of(task)),
                        icon=CALENDAR_ICON, width="stretch")
     if len(work) > config.SLOTS_SHOWN:

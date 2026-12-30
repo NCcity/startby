@@ -137,6 +137,7 @@ def test_the_deadline_is_an_event_for_the_whole_day(google, permission):
     event = google.events["ours@example.com"][-1]
     assert event["summary"] == "Deadline: Essay"
     assert (event["start"], event["end"]) == ({"date": "2027-01-10"}, {"date": "2027-01-11"})
+    assert event["reminders"]["overrides"] == []  # it would come in the middle of the night
     # The user is still free on this day. Our calendar counts too when we ask when they are busy
     assert google_account.busy_times(permission)[-1] == (israel(5, 17), israel(5, 18))
 

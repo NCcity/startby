@@ -85,6 +85,7 @@ LOOK_AHEAD_DAYS = 120  # how far ahead we read a calendar: a whole semester
 BREAK_MINUTES = 30  # the break between the work and anything else in the calendar
 SHORTEST_WORK = 1  # hours. If a day has time for less than this, it gets no work
 WORK_STARTS = 17  # the best hour to start working. We look for free time that is close to it
+CHOICE_MINUTES = 60  # the free times that the user can choose from start this far apart
 SLOTS_SHOWN = 10  # we show at most this many time slots of a task
 CALENDAR_CACHE_SECONDS = 600  # how long we remember a calendar before we read it again
 
