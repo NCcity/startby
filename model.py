@@ -68,6 +68,12 @@ def open_tabs():
     sheet = client.open_by_url(st.secrets["sheet_url"])
     tabs = {tab.title: tab for tab in sheet.worksheets()}
 
+    # Only once, for the change from subjects to courses: keep the old tabs under another name
+    if "subjects" in tabs:
+        for name in ["plans", "reports", "subjects"]:
+            if name in tabs:
+                tabs.pop(name).update_title(f"{name}_old")
+
     for name, columns in TABLES.items():
         if name not in tabs:
             tabs[name] = sheet.add_worksheet(name, rows=100, cols=len(columns))
