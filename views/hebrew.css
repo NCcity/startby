@@ -32,6 +32,20 @@
     text-align: start !important;
 }
 
+[role="option"] {
+    direction: rtl;
+}
+
+.stSelectbox input {
+    text-align: right;
+}
+
+/* The button that copies the plan code, away from the start of the code */
+.stCode > pre + div {
+    right: auto;
+    left: 0;
+}
+
 /* Streamlit has no Hebrew text for the upload button. */
 .stFileUploader button p {
     font-size: 0;

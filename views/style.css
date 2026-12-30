@@ -44,7 +44,7 @@
 }
 
 [class*="st-key-menu_"] p {
-    font-size: clamp(0.7rem, 3.5vw, 0.9rem);
+    font-size: clamp(0.7rem, 3.3vw, 0.9rem);
     font-weight: 500;
     text-align: center;
 }
@@ -144,6 +144,15 @@
     border-color: var(--ink);
     background: #ffdf6b;
     color: var(--ink);
+}
+
+/* The names of the courses. A Hebrew name goes from right to left, also on an English screen. */
+[role="option"] > div, .stSelectbox input {
+    unicode-bidi: plaintext;
+}
+
+.stSelectbox input {
+    text-align: left;
 }
 
 /* ---------- The numbers and the plan code ---------- */

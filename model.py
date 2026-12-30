@@ -194,9 +194,8 @@ AI_ANSWER = {
         "properties": {
             "name": {"type": "string", "description": "The number of the question, such as 2b"},
             "work": {"type": "string", "description": "What to do, in 3 to 8 words"},
-            "steps": {"type": "string", "description":
-                      "The steps of the student with their minutes, such as: understand it (3 min), "
-                      "find the formula (6 min), calculate (5 min), check it (2 min)"},
+            "steps": {"type": "string", "description": "What the student does, step by step, "
+                      "with the minutes of each step in brackets"},
             "minutes": {"type": "number", "description": "The minutes of these steps together"},
         },
         "required": ["name", "work", "steps", "minutes"],
