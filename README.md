@@ -21,6 +21,8 @@ wake it.
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
 | `tests/` | | Checks for the controller, the model and the screens |
+| `data/` | | The tables as CSV files, for the notebook |
+| `notebook/` | | Our analysis of the reports |
 | `docs/` | | The algorithm, our logs, two sample assignments and the submission material |
 
 ## How it calculates
@@ -48,8 +50,44 @@ Only numbers and choices from a list: no names, no emails, no course names and n
 AI is on, the text of the PDF goes to Google, and Google may use it to improve its products. The
 app says so next to the switch, and the switch can be turned off.
 
+Anyone who has a plan code can open its calendar. The codes are public in `data/plans.csv`, but a
+calendar shows only task types, subjects, dates and hours, and never who made it.
+
 To try the PDF estimate, use one of our invented assignments:
 [English](docs/sample_assignment_en.pdf) or [Hebrew](docs/sample_assignment_he.pdf).
+
+## The analysis
+
+[Open the notebook in Colab](https://colab.research.google.com/github/NCcity/startby/blob/main/notebook/analysis.ipynb)
+and choose **Runtime > Run all**. It reads the CSV files in `data/` from GitHub, so it needs no
+uploads and no keys. To keep your work, open the **File** menu and save a copy to GitHub, with this
+repository, the branch `main` and the file path `notebook/analysis.ipynb`.
+
+**To add new reports to the CSV files:**
+
+1. Open the Google Sheet and choose **File > Make a copy**. Work in the copy, so that nothing can
+   happen to the app's data.
+2. In the copy, open the tab `plans` and delete the column `calendar_code`. It shows which tasks
+   belong to the same student, and the analysis doesn't need it.
+3. In the same tab, choose **File > Download > Comma-separated values (.csv)**. Do this in the tab
+   `reports` too, and rename the two files to `plans.csv` and `reports.csv`. Don't save them with
+   Excel, because it can change the codes and the dates.
+4. On GitHub, open the folder `data` and choose **Add file > Upload files**. Add both files and
+   click **Commit changes**. The notebook can take five minutes to see them.
+
+**To send our results to the app,** add a file `data/factors.csv` in the same way. It has one row
+for each task type, and these columns:
+
+| Column | What it holds |
+|---|---|
+| `type_id` | The task type, such as `T2` |
+| `mean_ratio` | The average ratio after cleaning |
+| `n` | How many reports are behind it. The app skips a type with fewer than 3 |
+| `cutoff` | `submitted_at` of the newest report we used, with its time zone (`+02:00`). The app adds only newer reports |
+
+The app uses these factors only for estimates that students made themselves, so calculate them from
+rows where `estimate_from` is `own`. After the upload, make one plan in test mode to check that the
+app still works.
 
 ## Run it on your computer
 
