@@ -200,9 +200,8 @@ QUESTION_FIELDS = {
                          "Not the reading, and not the writing of text"},
     "words_to_write": {"type": "integer", "description": "Words of text in the answer, such as "
                        "explanations or an essay. Calculations and code don't count"},
-    "text": {"type": "string", "enum": list(config.WRITING_SPEED), "description": "essay: a part "
-             "of an essay, a report or another long text that needs planning, drafting and "
-             "correcting. short answer: everything else"},
+    "text": {"type": "string", "enum": list(config.WRITING_SPEED), "description": "short answer: "
+             "a text of up to one page. essay: a longer text, or a part of one"},
 }
 
 # What an answer must look like: a list of questions with these fields
