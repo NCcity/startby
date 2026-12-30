@@ -56,7 +56,7 @@ AI_ROLE = """You estimate how much time an average college student needs for an 
    not, correct the minutes of the questions before you answer.
 
 You know the answer at once, but the student does not. The student went to the lectures, but is
-not an expert. These are the student's speeds:
+not an expert and works slowly. These are the student's speeds:
 - A question that needs only a short explanation, of one to three sentences, takes 3 to 5 minutes
   in all: to understand it, think, write and check.
 - A sketch of a graph takes 3 minutes in all, and a new line in it takes 1 minute.
