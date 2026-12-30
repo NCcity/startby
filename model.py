@@ -68,10 +68,11 @@ def current_time():
 # ---------- Connecting to the sheet ----------
 
 @st.cache_resource(show_spinner=False)
-def open_tabs():
+def open_tabs(tables):
     """Connect to the sheet and return its tabs by name.
 
-    The first time, it also creates the tabs with their headings.
+    The first time, it also creates the tabs with their headings. If we change TABLES, Streamlit
+    runs this function again, because it gets something new.
     """
     key = json.loads(st.secrets["service_account"])
     client = gspread.service_account_from_dict(key)
@@ -79,7 +80,7 @@ def open_tabs():
     sheet = client.open_by_url(st.secrets["sheet_url"])
     tabs = {tab.title: tab for tab in sheet.worksheets()}
 
-    for name, columns in TABLES.items():
+    for name, columns in tables.items():
         if name not in tabs:
             tabs[name] = sheet.add_worksheet(name, rows=100, cols=len(columns))
             tabs[name].append_rows([columns] + FIRST_ROWS.get(name, []), value_input_option="RAW")
@@ -111,7 +112,7 @@ def sheet_problem():
 def read_table(name):
     """All the rows of one tab, as a DataFrame."""
     try:
-        rows = open_tabs()[name].get_all_records(
+        rows = open_tabs(TABLES)[name].get_all_records(
             expected_headers=TABLES[name],
             value_render_option="UNFORMATTED_VALUE",  # numbers as numbers, not as text
             numericise_ignore=["all"],  # a plan code such as 23E45 must stay text
@@ -439,7 +440,7 @@ def append_row(name, row):
     """
     cells = [to_cell(row.get(column)) for column in TABLES[name]]
     try:
-        open_tabs()[name].append_row(
+        open_tabs(TABLES)[name].append_row(
             cells,
             value_input_option="RAW",  # store exactly what we send
             insert_data_option="INSERT_ROWS",  # always a new row, never over an old one

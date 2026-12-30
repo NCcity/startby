@@ -50,7 +50,7 @@ class BrokenTab:
 
 def use_tabs(monkeypatch, tabs):
     """Make the model use these tabs instead of the real sheet."""
-    def open_tabs():
+    def open_tabs(tables):
         return tabs
     open_tabs.clear = lambda: None
     monkeypatch.setattr(model, "open_tabs", open_tabs)
