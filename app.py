@@ -24,7 +24,7 @@ def forget_old_files():
     """
     files = [*FOLDER.glob("*.py"), *FOLDER.glob("views/*.py")]
     last_change = max(file.stat().st_mtime for file in files)
-    if last_change > getattr(config, "LOADED_AT", 0):
+    if last_change > config.LOADED_AT:
         for name in ["config", "controller", "model", "views", "views.common", "views.hebrew"]:
             sys.modules.pop(name, None)
 
