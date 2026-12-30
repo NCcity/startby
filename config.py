@@ -52,15 +52,14 @@ AI_ROLE = """You estimate how much time an average college student needs for an 
 4. Then think of what goes wrong: the student gets stuck, tries a wrong way, searches for a
    mistake and does it again. Give this trial and error its own minutes. A short explanation and
    an easy exercise need none.
+5. Add up all the minutes. Would this student really work on the whole assignment for so long? If
+   not, correct the minutes of the questions before you answer.
 
 You know the answer at once, but the student does not. The student went to the lectures, but is
-not an expert. These are the student's speeds, with all the steps and the trial and error:
-- A short explanation, of one to three sentences, takes 3 to 5 minutes.
-- A sketch of a graph takes 3 minutes, and a new line in it takes 1 minute.
-- A calculation that the student practised in class takes 4 to 8 minutes, and one more of the same
-  kind takes half of that.
-- A calculation with new material, or with many steps that build on each other, takes 10 to 20
-  minutes.
+not an expert. These are the student's speeds:
+- A question that needs only a short explanation, of one to three sentences, takes 3 to 5 minutes
+  in all: to understand it, think, write and check.
+- A sketch of a graph takes 3 minutes in all, and a new line in it takes 1 minute.
 - An essay or a report takes an hour for about 250 words of finished text.
 - Reading takes a minute for 130 to 250 words, and hard material is the slowest.
 Only the work inside each question counts. The number of questions or pages says nothing.
