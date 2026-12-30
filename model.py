@@ -347,6 +347,18 @@ def find_deadline(files, text, today):
 # ---------- The user's own calendar ----------
 
 NO_CALENDAR = "We can't read your calendar. Check the link, or type the hours yourself."
+WRONG_LINK = ("This is not the right link. From Google, copy the **Secret address in iCal format**: "
+              "it contains the word **private**. From Apple, copy the **Share Link**.")
+
+
+def calendar_problem(link):
+    """What to tell the user if we can't read the calendar behind this link.
+
+    Google shows a public address too, which looks the same. It only works if the whole calendar
+    is public, so many users copy the wrong one.
+    """
+    is_the_right_kind = "/private-" in link or ".icloud.com/" in link
+    return NO_CALENDAR if is_the_right_kind else WRONG_LINK
 
 
 def takes_time(event):
@@ -372,10 +384,12 @@ def busy_times(link):
     """
     link = link.replace("webcal://", "https://")  # Apple's links start with webcal
     if not re.fullmatch(config.CALENDAR_LINK, link):
-        raise CalendarError(NO_CALENDAR)
+        raise CalendarError(calendar_problem(link))
     today = current_time().date()
     try:
         answer = requests.get(link, timeout=config.WAIT_SECONDS, allow_redirects=False)
+        if answer.status_code != 200:  # such as 404: there is no calendar behind this link
+            logging.warning("A calendar answered with %s", answer.status_code)
         answer.raise_for_status()
         calendar = icalendar.Calendar.from_ical(answer.content)
         # A weekly lecture is in the calendar only once. This gives us every single one.
@@ -386,7 +400,7 @@ def busy_times(link):
     except Exception as error:
         # Only the kind of error, because its text could show the link
         logging.warning("Could not read a calendar: %s", type(error).__name__)
-        raise CalendarError(NO_CALENDAR) from None
+        raise CalendarError(calendar_problem(link)) from None
 
 
 # ---------- Adding rows ----------

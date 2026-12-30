@@ -156,7 +156,8 @@ def connect_calendar():
         "(https://calendar.google.com/calendar/r/settings).\n"
         "2. Choose your calendar under **Settings for my calendars**, and then **Integrate "
         "calendar**.\n"
-        "3. Copy the **Secret address in iCal format**. A university account may not have it."))
+        "3. Scroll down to **Secret address in iCal format**, and press the copy button there. "
+        "The link contains the word **private**. A university account may not have it."))
     apple.markdown(say(
         "1. On your iPhone, open the Calendar app and tap **Calendars**.\n"
         "2. Tap ⓘ next to a calendar in iCloud, and turn on **Public Calendar**.\n"

@@ -429,7 +429,22 @@ def test_we_open_the_links_of_google_and_apple(monkeypatch, link):
 def test_we_never_open_another_link(monkeypatch, link):
     asked, error = read_calendar(monkeypatch, link=link)
     assert asked == []
-    assert "Check the link" in str(error)
+    assert isinstance(error, model.CalendarError)
+
+
+@pytest.mark.parametrize("link", [
+    "https://calendar.google.com/calendar/ical/me/public/basic.ics",
+    "https://calendar.google.com/calendar/embed?src=me", "me@example.com",
+])
+def test_whoever_copies_the_wrong_link_hears_which_one_is_right(monkeypatch, link):
+    _, error = read_calendar(monkeypatch, link=link, status=404)
+    assert "copy the **Secret address in iCal format**" in str(error)
+
+
+def test_the_address_of_a_public_calendar_works(monkeypatch):
+    _, times = read_calendar(
+        monkeypatch, link="https://calendar.google.com/calendar/ical/holidays/public/basic.ics")
+    assert len(times) == 5
 
 
 @pytest.mark.parametrize("answer", [
@@ -439,4 +454,5 @@ def test_a_calendar_we_cant_read_gets_a_message_without_its_link(monkeypatch, ca
     _, error = read_calendar(monkeypatch, **answer)
     assert "We can't read your calendar" in str(error)
     assert "Could not read a calendar" in caplog.text
+    assert str(answer.get("status", "ValueError")) in caplog.text  # so we can find the reason
     assert "private-123" not in caplog.text + str(error)

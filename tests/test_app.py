@@ -231,7 +231,7 @@ def english_words(app):
     texts = [all_text(app), captions(app), *[part.value for part in app.subheader],
              *[field.label for field in fields], *[part.label for part in app.expander]]
     text = re.sub(r"\(https:.*?\)", "", " ".join(texts))  # without the addresses of links
-    names = {"StartBy", "English", "PDF", "Google", "iCal", "iCloud"}
+    names = {"StartBy", "English", "PDF", "Google", "Apple", "iCal", "iCloud", "private"}
     return set(re.findall("[A-Za-z]{2,}", text)) - names
 
 

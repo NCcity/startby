@@ -88,12 +88,13 @@ TEXTS = {
     "(https://calendar.google.com/calendar/r/settings).\n"
     "2. Choose your calendar under **Settings for my calendars**, and then **Integrate "
     "calendar**.\n"
-    "3. Copy the **Secret address in iCal format**. A university account may not have it.":
+    "3. Scroll down to **Secret address in iCal format**, and press the copy button there. The link "
+    "contains the word **private**. A university account may not have it.":
         "1. במחשב, פתחו את [ההגדרות של יומן Google]"
         "(https://calendar.google.com/calendar/r/settings).\n"
         "2. בחרו את היומן שלכם תחת **ההגדרות של היומנים שלי**, ואז **שילוב היומן**.\n"
-        "3. העתיקו את הקישור שתחת **כתובת סודית בפורמט iCal**. ייתכן שהוא לא מופיע בחשבון של "
-        "האוניברסיטה.",
+        "3. גללו למטה אל **כתובת סודית בפורמט iCal**, ולחצו שם על כפתור ההעתקה. בקישור מופיעה "
+        "המילה **private**. ייתכן שהוא לא מופיע בחשבון של האוניברסיטה.",
     "1. On your iPhone, open the Calendar app and tap **Calendars**.\n"
     "2. Tap ⓘ next to a calendar in iCloud, and turn on **Public Calendar**.\n"
     "3. Tap **Share Link**, and then **Copy**.":
@@ -238,6 +239,10 @@ TEXTS = {
         "לא מצאנו שאלות במטלה הזאת. האם זאת המטלה הנכונה, וקל לקרוא אותה?",
     "We can't read your calendar. Check the link, or type the hours yourself.":
         "אי אפשר לקרוא את היומן שלכם. בדקו את הקישור, או הזינו את השעות בעצמכם.",
+    "This is not the right link. From Google, copy the **Secret address in iCal format**: it contains "
+    "the word **private**. From Apple, copy the **Share Link**.":
+        "זה לא הקישור הנכון. מ-Google צריך להעתיק את הקישור שתחת **כתובת סודית בפורמט iCal**, "
+        "שמופיעה בו המילה **private**. מ-Apple צריך להעתיק את הקישור דרך **שתף את הקישור**.",
     "We can't open one of the pictures. Please take it again.":
         "אי אפשר לפתוח אחת מהתמונות. צלמו אותה שוב.",
 }
