@@ -1,8 +1,8 @@
 # StartBy
 
 StartBy tells a student how long an assignment will really take, and the latest day to start.
-The estimate can come from the student, or from the PDF of the assignment. The app corrects it
-using anonymous reports from other students, and shows the work days in a calendar.
+An AI reads the assignment and gives every question its own time. The app corrects the total using
+anonymous reports from other students, and puts the work days in a calendar.
 
 Our final project for the course Computational Thinking and Programming.
 
@@ -15,13 +15,14 @@ wake it.
 
 | File | Part | What it does |
 |---|---|---|
-| `model.py` | Model | Reads and adds rows in the Google Sheet, reads a PDF, asks the AI |
-| `controller.py` | Controller | Makes and corrects the estimate, finds the start date, fills the calendar, checks what users type |
-| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`. `common.py` holds the parts they share, and `hebrew.py` the Hebrew texts |
+| `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI |
+| `controller.py` | Controller | Adds up and corrects the estimate, finds the start date, fills the calendars, checks what users type |
+| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`. `common.py` holds the parts they share, `hebrew.py` the Hebrew texts and `style.css` the look |
+| `pictures/` | View | The drawings of our clock |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
 | `tests/` | | Checks for the controller, the model and the screens |
-| `data/` | | The tables as CSV files, for the notebook |
+| `data/` | | The degrees and courses, and the tables as CSV files for the notebook |
 | `notebook/` | | Our analysis of the reports |
 | `docs/` | | The algorithm, our logs, two sample assignments and the submission material |
 
@@ -29,32 +30,50 @@ wake it.
 
 The code is in `controller.py`, in this order. All the numbers are in `config.py`.
 
-1. **The correction.** Every report has a ratio: the real hours divided by the estimated hours. We
-   use reports of the same task type whose estimate was made in the same way (by the student, or
-   from a PDF). First the reports from other subjects move the starting factor. Then the reports
-   from the same subject correct it, so they count the most. With only a few reports the factor
-   changes slowly.
-2. **An estimate from a PDF.** We count the questions and the pages. A question with parts a, b
-   and c counts as three. Each task type has hours to get started, hours for a question and hours
-   for a page. These are our first guess, and the reports correct them. If the AI is on, it reads
-   the text and gives a second estimate, and we take the average of the two. If it doesn't
-   answer, we use our counting alone.
+1. **The estimate.** Google's AI gets the assignment, as a PDF or as text. It looks at every
+   question by itself and decides how many minutes an average college student needs for it, with
+   reading, looking things up, trial and error, writing and checking. The estimate is the sum of
+   these minutes. The number of questions or pages does not count, only the work in them. The
+   instructions for the AI are `AI_ROLE` in `config.py`.
+2. **The correction.** Every report has a ratio: the real hours divided by the estimated hours. We
+   use the reports of the same task type. First the reports from other courses move the starting
+   factor. Then the reports from the same course correct it, so they count the most. With only a
+   few reports the factor changes slowly.
 3. **The start date.** The expected hours divided by the free hours a day, rounded up, give the
    work days. We count them back from the deadline and keep one spare day.
 4. **The calendar.** The expected hours are spread evenly over the days from the start date to the
-   last work day. Every plan code opens the calendar that its task is in, so there is no login.
+   last work day. Every plan code opens the calendar that its task is in, so there is no login. One
+   button opens Google Calendar with the work days filled in, and another one makes a file for
+   Apple Calendar. The app can't see anybody's own calendar.
+
+If no AI answers, the app says so and keeps what the user typed. It never makes up an estimate.
 
 ## What we save
 
-Only numbers and choices from a list: no names, no emails, no course names and no files. If the
-AI is on, the text of the PDF goes to Google, and Google may use it to improve its products. The
-app says so next to the switch, and the switch can be turned off.
+Only numbers and choices from a list: no names, no emails, no grades, and nothing of the
+assignment. The assignment goes to Google's AI, and Google may use it to improve its products. The
+app says so below the text field.
 
 Anyone who has a plan code can open its calendar. The codes are public in `data/plans.csv`, but a
-calendar shows only task types, subjects, dates and hours, and never who made it.
+calendar shows only task types, courses, dates and hours, and never who made it.
 
-To try the PDF estimate, use one of our invented assignments:
+To try the app, use one of our invented assignments:
 [English](docs/sample_assignment_en.pdf) or [Hebrew](docs/sample_assignment_he.pdf).
+
+## The courses
+
+`data/courses.csv` has 831 courses in 31 bachelor's degrees at Reichman University. They come from
+the newest yearbooks and course lists we found on runi.ac.il, from 2024-25 to 2026-27.
+
+- Business administration and psychology in Hebrew, and entrepreneurship in English, are from
+  2024-25.
+- Artificial intelligence, and sustainability with entrepreneurship or with business
+  administration, have only their first year.
+- Entrepreneurship and sustainability in English is missing. We found no list of its courses.
+- A course that is taught in both languages is two courses here, one in English and one in Hebrew.
+
+To add a course, add a row with its degree, a new `course_id` and its name. Never change a
+`course_id`, because the saved plans use it.
 
 ## The analysis
 
@@ -85,9 +104,8 @@ for each task type, and these columns:
 | `n` | How many reports are behind it. The app skips a type with fewer than 3 |
 | `cutoff` | `submitted_at` of the newest report we used, with its time zone (`+02:00`). The app adds only newer reports |
 
-The app uses these factors only for estimates that students made themselves, so calculate them from
-rows where `estimate_from` is `own`. After the upload, make one plan in test mode to check that the
-app still works.
+The ratio is `actual_hours` divided by `estimated_hours`. After the upload, make one plan in test
+mode to check that the app still works.
 
 ## Run it on your computer
 
@@ -97,7 +115,8 @@ You need Python 3.11 or newer. In a terminal, in this folder:
     python -m pytest
     python -m streamlit run app.py
 
-The last line opens the app in your browser. It needs the Google Sheet, so do the steps below first.
+The last line opens the app in your browser. It needs the Google Sheet and the AI, so do the steps
+below first.
 
 ## Test mode
 
@@ -152,9 +171,7 @@ To check the connection, run this. It should print the five task types:
 
     python -c "import model; print(model.load_task_types())"
 
-## Connect the AI (optional)
-
-Without this step the app estimates a PDF by counting alone, and doesn't show the AI switch.
+## Connect the AI
 
 1. Open <https://aistudio.google.com/api-keys> with a personal Google account and click
    **Create API key**. Create a new project for it, for example `StartBy AI`.
@@ -163,8 +180,9 @@ Without this step the app estimates a PDF by counting alone, and doesn't show th
 3. Add the key to `secrets.toml` and to the app's Secrets box, as in
    `.streamlit/secrets.toml.example`. Keep it secret, like the other key.
 
-The free tier has a daily limit. After it, the app goes on with our counting alone. If the AI
-doesn't answer in test mode, the result also shows Google's reason.
+The free tier has a limit for each minute and each day, and sometimes Google is overloaded. Then the
+app asks the next AI in the list `AI_MODELS` in `config.py`. If none of them answers, test mode also
+shows Google's reason.
 
 ## Put the app online
 

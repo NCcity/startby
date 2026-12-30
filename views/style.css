@@ -1,0 +1,283 @@
+/* The look of the app: colourful stickers with a dark line around them. */
+
+.stApp {
+    --ink: #2b1b4d;
+    background: radial-gradient(#e6dbff 2px, transparent 2px) 0 0 / 26px 26px #fff8ec;
+}
+
+.stAppHeader {
+    background: transparent;
+}
+
+.stMainBlockContainer {
+    padding-top: 2.5rem;
+}
+
+/* On a phone, columns next to each other may become narrow. */
+.stMainBlockContainer .stColumn {
+    min-width: 0;
+}
+
+/* ---------- The name of the app and the menu ---------- */
+
+.st-key-top h3 {
+    padding: 0 0 1rem;
+    font-size: 1.7rem;
+    font-weight: 700;
+}
+
+.st-key-top .stElementContainer:last-child {
+    margin-inline-start: auto;
+}
+
+[class*="st-key-menu_"] a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.1rem;
+    padding: 0.45rem 0.1rem;
+    border: 2.5px solid var(--ink);
+    border-radius: 1rem;
+    background: white;
+}
+
+[class*="st-key-menu_"] p {
+    font-size: clamp(0.7rem, 3.5vw, 0.9rem);
+    font-weight: 500;
+    text-align: center;
+}
+
+/* Each screen has its own colour, in the menu and in its banner. */
+.st-key-menu_on_plan a, .st-key-banner_plan, .st-key-banner_saved { background: #ffdf6b; }
+.st-key-menu_on_report a, .st-key-banner_report { background: #ffb8cd; }
+.st-key-menu_on_calendar a, .st-key-banner_calendar { background: #a9ddff; }
+.st-key-menu_on_insights a, .st-key-banner_insights { background: #d3c2ff; }
+.st-key-banner_on_track { background: #97ebd0; }
+.st-key-banner_hurry { background: #ffc285; }
+.st-key-banner_too_much { background: #ffb3b0; }
+
+/* ---------- Banners and cards ---------- */
+
+[class*="st-key-banner_"], [class*="st-key-card_"] {
+    padding: 1.1rem;
+    border: 3px solid var(--ink);
+    border-radius: 1.5rem;
+    box-shadow: 0 5px 0 var(--ink);
+}
+
+[class*="st-key-card_"] {
+    background: white;
+}
+
+[class*="st-key-banner_"] {
+    padding-block: 0.6rem;
+}
+
+[class*="st-key-banner_"] h1 {
+    padding: 0 0 1rem;  /* Streamlit moves the end of a text up by 1rem, so this centres it */
+    font-size: clamp(1.7rem, 7vw, 2.6rem);
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+/* The clock rings when a screen opens, and it moves while the user waits. */
+[class*="st-key-banner_"] img {
+    max-height: 11rem;
+    object-fit: contain;
+    animation: ring 0.25s ease-in-out 4;
+}
+
+.st-key-waiting img {
+    animation: ring 1.2s ease-in-out infinite;
+}
+
+.st-key-waiting {
+    align-items: center;
+}
+
+@keyframes ring {
+    25% { transform: rotate(-5deg); }
+    75% { transform: rotate(5deg); }
+}
+
+@media (prefers-reduced-motion) {
+    .stImage img { animation: none !important; }
+}
+
+/* Pictures are only for the look, so they need no button to make them larger. */
+.stElementToolbar:has(+ * img), .stImage .stElementToolbar {
+    display: none;
+}
+
+/* ---------- Buttons ---------- */
+
+.stButton button, .stFormSubmitButton button, .stLinkButton a, .stDownloadButton button {
+    border: 2.5px solid var(--ink);
+    box-shadow: 0 3px 0 var(--ink);
+    font-weight: 500;
+}
+
+/* Google Calendar and Apple Calendar fit next to each other on a phone. */
+.stLinkButton a, .stDownloadButton button {
+    padding-inline: 0.5rem;
+}
+
+.stLinkButton p, .stDownloadButton p {
+    font-size: 0.85rem;
+}
+
+.stButton button:active, .stFormSubmitButton button:active, .stLinkButton a:active,
+.stDownloadButton button:active {
+    box-shadow: none;
+    transform: translateY(3px);
+}
+
+/* The answer that the user chose */
+.stButtonGroup button[role="radio"][aria-checked="true"] {
+    border-color: var(--ink);
+    background: #ffdf6b;
+    color: var(--ink);
+}
+
+/* ---------- The numbers and the plan code ---------- */
+
+.stMetric {
+    padding: 0.5rem;
+    border-radius: 1rem;
+    background: #f4eeff;
+}
+
+.stMetric p {
+    font-size: clamp(0.7rem, 3.2vw, 0.9rem);
+    white-space: normal;
+}
+
+.stMetric [data-testid="stMetricValue"] {
+    font-family: Fredoka;
+    font-size: clamp(1.4rem, 6vw, 1.8rem);
+    font-weight: 600;
+}
+
+.st-key-card_next code {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.25em;
+}
+
+/* ---------- The questions of an assignment ---------- */
+
+ul.questions {
+    max-height: 32rem;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.questions li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.2rem 0.6rem;
+    margin: 0;
+    padding: 0.5rem 0;
+}
+
+.questions b {
+    align-self: start;
+    min-width: 2rem;
+    padding: 0 0.5rem;
+    border-radius: 1rem;
+    background: #ffdf6b;
+    text-align: center;
+}
+
+.questions i {
+    font-style: normal;
+    font-weight: 500;
+}
+
+.questions progress {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 0.6rem;
+    appearance: none;
+    border: none;
+}
+
+.questions progress::-webkit-progress-bar {
+    border-radius: 1rem;
+    background: #eee7fd;
+}
+
+.questions progress::-webkit-progress-value {
+    border-radius: 1rem;
+    background: #7c3aed;
+}
+
+/* ---------- The calendar. --color is the colour of the task ---------- */
+
+.st-key-card_weeks {
+    padding-inline: 0.5rem;
+}
+
+.calendar {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+.calendar th {
+    padding-bottom: 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-align: start;
+}
+
+.calendar td {
+    height: 5rem;
+    padding: 4px 1px;
+    border-top: 1px solid #cbbcf0;
+    vertical-align: top;
+}
+
+.date {
+    display: inline-block;
+    min-width: 1.5rem;
+    border-radius: 1rem;
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+.today .date {
+    background: #7c3aed;
+    color: white;
+    font-weight: 700;
+}
+
+.past {
+    opacity: 0.45;
+}
+
+.work, .due, .total {
+    margin-top: 3px;
+    padding: 1px 2px;
+    font-size: 0.75rem;
+}
+
+.work, .task {
+    background: color-mix(in srgb, var(--color) 22%, white);
+    border-inline-start: 4px solid var(--color);
+}
+
+.due {
+    padding: 0;
+    border: 2px solid var(--color);
+    border-radius: 4px;
+}
+
+.total {
+    font-weight: 700;
+}
+
+.task {
+    padding: 4px 8px;
+}

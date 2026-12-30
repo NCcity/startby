@@ -4,6 +4,7 @@ Run them from the main folder with:  python -m pytest
 """
 
 from datetime import date
+from urllib.parse import parse_qs
 
 import pandas as pd
 import pytest
@@ -18,18 +19,17 @@ JAN_10 = date(2027, 1, 10)
 
 def make_plan(**changes):
     """A good plan. The changes replace some of its fields."""
-    plan = {"type_id": "T1", "subject_id": "S1", "estimate_from": "own", "estimated_hours": 4,
-            "deadline": JAN_10, "hours_per_day": 1.5, "is_retro": False}
+    plan = {"course_id": "C1", "type_id": "T1", "has_assignment": True, "deadline": JAN_10,
+            "hours_per_day": 1.5, "is_retro": False}
     return {**plan, **changes}
 
 
-def make_plans(estimates, source="web", subject_id="S1", estimate_from="own"):
+def make_plans(estimates, source="web", course_id="C1"):
     """A table with one plan for each estimate, with the codes P0, P1, P2 and so on."""
     return pd.DataFrame({
         "plan_code": [f"P{i}" for i in range(len(estimates))],
         "type_id": "T1",
-        "subject_id": subject_id,
-        "estimate_from": estimate_from,
+        "course_id": course_id,
         "estimated_hours": estimates,
         "source": source,
     })
@@ -142,27 +142,19 @@ def test_other_task_types_do_not_change_the_factor():
     assert controller.correction_factor(make_plan(type_id="T2"), tasks, 1.0) == (1.0, 0)
 
 
-def test_the_same_subject_counts_more_than_other_subjects():
-    same = make_tasks([3.0] * 5, subject_id="S1")
-    other = make_tasks([2.0] * 5, subject_id="S2")
+def test_the_same_course_counts_more_than_other_courses():
+    same = make_tasks([3.0] * 5, course_id="C1")
+    other = make_tasks([2.0] * 5, course_id="C2")
     tasks = pd.concat([same, other])
-    # The other subject moves the prior from 1 to 1.5. The same subject moves it to 2.25.
-    factor, report_count = controller.correction_factor(make_plan(subject_id="S1"), tasks, 1.0)
+    # The other course moves the prior from 1 to 1.5. The same course moves it to 2.25.
+    factor, report_count = controller.correction_factor(make_plan(course_id="C1"), tasks, 1.0)
     assert factor == pytest.approx(2.25)
     assert report_count == 10
 
 
-def test_a_subject_without_reports_learns_from_the_others():
-    tasks = make_tasks([2.0] * 5, subject_id="S2")
-    assert controller.correction_factor(make_plan(subject_id="S1"), tasks, 1.0) == (1.5, 5)
-
-
-def test_own_estimates_and_pdf_estimates_are_corrected_separately():
-    own = make_tasks([2.0] * 5, estimate_from="own")
-    pdf = make_tasks([3.0] * 5, estimate_from="pdf")
-    tasks = pd.concat([own, pdf])
-    assert controller.correction_factor(make_plan(estimate_from="own"), tasks, 1.0) == (1.5, 5)
-    assert controller.correction_factor(make_plan(estimate_from="pdf"), tasks, 1.0) == (2.0, 5)
+def test_a_course_without_reports_learns_from_the_others():
+    tasks = make_tasks([2.0] * 5, course_id="C2")
+    assert controller.correction_factor(make_plan(course_id="C1"), tasks, 1.0) == (1.5, 5)
 
 
 def test_notebook_factor_with_too_few_reports_is_ignored():
@@ -171,12 +163,6 @@ def test_notebook_factor_with_too_few_reports_is_ignored():
     factor, report_count = controller.correction_factor(make_plan(), tasks, 1.0, factors)
     assert factor == pytest.approx((2 + 5) / 6)
     assert report_count == 1
-
-
-def test_the_notebook_is_not_used_for_a_pdf_estimate():
-    plan = make_plan(estimate_from="pdf")
-    factors = make_notebook_factors(mean_ratio=1.5, n=10)
-    assert controller.correction_factor(plan, make_tasks([]), 1.0, factors) == (1.0, 0)
 
 
 def test_a_web_report_on_a_test_plan_does_not_count():
@@ -198,43 +184,18 @@ def test_evidence_levels(report_count, level):
     assert controller.evidence_level(report_count) == level
 
 
-# ---------- Estimating from a PDF ----------
+# ---------- The estimate ----------
 
-@pytest.mark.parametrize("text, question_count", [
-    ("1. Add the numbers.\n2. Explain the result.", 2),
-    ("Question 1\na. Find the price.\nb. Draw the graph.\nQuestion 2\nExplain.", 3),
-    ("Exercise 1\n1) First\n2) Second\n   i. One part\n   ii. Another part", 3),
-    ("שאלה 1\nא. מצאו את המחיר.\nב. ציירו את הגרף.\nשאלה 2\nהסבירו.", 3),
-    ("Write an essay about inflation.\nIn 2022 the prices went up.", 1),
-    ("", 1),
-    ("1. Another question\n" * 500, 100),
+@pytest.mark.parametrize("minutes, hours", [
+    ([60, 60, 60, 60], 4),
+    ([240], 4),  # one hard question can take as long as four easy ones
+    ([20, 25, 35], 1.3),
+    ([5], 0.5),  # never less than the smallest estimate
+    ([6000, 3000], 100),  # and never more than the largest one
 ])
-def test_counting_questions(text, question_count):
-    assert controller.count_questions(text) == question_count
-
-
-def test_hours_from_counting(monkeypatch):
-    monkeypatch.setattr(config, "PDF_HOURS", {"T1": (2, 0.5, 0.25)})
-    assert controller.hours_from_counting("T1", question_count=4, page_count=2) == 4.5
-
-
-def test_a_new_task_type_gets_the_general_hours(monkeypatch):
-    monkeypatch.setattr(config, "PDF_HOURS_OTHER", (1, 0.5, 0))
-    assert controller.hours_from_counting("T99", question_count=4, page_count=2) == 3
-
-
-def test_counting_and_the_ai_are_combined(monkeypatch):
-    monkeypatch.setattr(config, "AI_WEIGHT", 0.25)
-    assert controller.pdf_estimate(counted_hours=4, ai_hours=8) == 5
-
-
-def test_without_the_ai_we_use_our_counting():
-    assert controller.pdf_estimate(counted_hours=3.6, ai_hours=None) == 3.6
-
-
-def test_a_pdf_estimate_stays_between_the_limits():
-    assert controller.pdf_estimate(0.1, None) == 0.5
-    assert controller.pdf_estimate(150, None) == 100
+def test_the_estimate_is_the_time_of_all_the_questions(minutes, hours):
+    questions = [{"name": "1", "work": "Solve it", "minutes": number} for number in minutes]
+    assert controller.total_hours(questions) == hours
 
 
 # ---------- The recommendation ----------
@@ -346,22 +307,47 @@ def test_a_far_deadline_does_not_make_the_calendar_too_long():
     assert len(weeks) == config.CALENDAR_WEEKS
 
 
+# ---------- Google Calendar and Apple Calendar ----------
+
+def test_the_google_calendar_link_has_the_work_days_filled_in():
+    link = controller.google_calendar_link(make_calendar_plan(), "Math & more", "Code: AAAAA")
+    address, _, values = link.partition("?")
+    assert address == "https://calendar.google.com/calendar/render"
+    assert parse_qs(values) == {
+        "action": ["TEMPLATE"],
+        "text": ["Math & more"],
+        "details": ["Code: AAAAA"],
+        "dates": ["20270106/20270110"],  # from January 6 to 9, and January 10 is free again
+    }
+
+
+def test_the_calendar_file_has_the_same_event():
+    file = controller.calendar_file(make_calendar_plan(), "Problem set, Math", "One\nTwo")
+    lines = file.split("\r\n")
+    assert lines[0] == "BEGIN:VCALENDAR" and lines[-2:] == ["END:VCALENDAR", ""]
+    assert "DTSTAMP:20270101T080000Z" in lines  # 10:00 in Israel is 8:00 in world time
+    assert "DTSTART;VALUE=DATE:20270106" in lines
+    assert "DTEND;VALUE=DATE:20270110" in lines
+    assert r"SUMMARY:Problem set\, Math" in lines
+    assert r"DESCRIPTION:One\nTwo" in lines
+
+
 # ---------- Insights ----------
 
-def test_summary_by_task_type_and_by_subject():
+def test_summary_by_task_type_and_by_course():
     tasks = make_tasks([1.0, 2.0])  # estimates of 2 hours that took 2 and 4 hours
     averages = {"report_count": 2, "estimated_hours": 2.0, "actual_hours": 3.0}
     assert controller.summary_by("type_id", tasks).to_dict("records") == [
         {"type_id": "T1", **averages}]
-    assert controller.summary_by("subject_id", tasks).to_dict("records") == [
-        {"subject_id": "S1", **averages}]
+    assert controller.summary_by("course_id", tasks).to_dict("records") == [
+        {"course_id": "C1", **averages}]
 
 
 # ---------- Checking what the user typed ----------
 
 def plan_problems(today=date(2027, 1, 1), **changes):
     """The fields with a problem, after changing some fields of a good plan."""
-    return list(controller.validate_plan(make_plan(**changes), {"T1", "T2"}, {"S1", "S2"}, today))
+    return list(controller.validate_plan(make_plan(**changes), {"T1", "T2"}, {"C1", "C2"}, today))
 
 
 def report_problems(plan_codes=frozenset({"AB2CD"}), reported_codes=(), **changes):
@@ -373,18 +359,15 @@ def report_problems(plan_codes=frozenset({"AB2CD"}), reported_codes=(), **change
 def test_good_plans_are_accepted():
     assert plan_problems() == []
     assert plan_problems(today=JAN_10) == []
-    assert plan_problems(estimated_hours=0.5, hours_per_day=0.5) == []
-    assert plan_problems(estimated_hours=100, hours_per_day=12) == []
+    assert plan_problems(hours_per_day=0.5) == []
+    assert plan_problems(hours_per_day=12) == []
 
 
 @pytest.mark.parametrize("field, value", [
     ("type_id", "T9"),
     ("type_id", None),
-    ("subject_id", "S9"),
-    ("subject_id", None),
-    ("estimated_hours", 0.4),
-    ("estimated_hours", 101),
-    ("estimated_hours", None),
+    ("course_id", "C9"),
+    ("course_id", None),
     ("hours_per_day", 0),
     ("hours_per_day", 12.5),
     ("deadline", date(2026, 12, 31)),
@@ -394,18 +377,18 @@ def test_a_bad_field_in_a_plan_gets_a_message(field, value):
     assert plan_problems(**{field: value}) == [field]
 
 
-@pytest.mark.parametrize("question_count, is_fine", [
-    (0, False), (1, True), (100, True), (101, False), (None, False),
+def test_a_plan_needs_an_assignment():
+    assert plan_problems(has_assignment=False) == ["assignment"]
+
+
+@pytest.mark.parametrize("own_hours, is_fine", [
+    (0.4, False), (0.5, True), (100, True), (101, False), (None, False),
 ])
-def test_a_pdf_plan_needs_a_number_of_questions(question_count, is_fine):
-    problems = plan_problems(estimate_from="pdf", question_count=question_count)
-    assert (problems == []) == is_fine
-
-
-def test_a_past_task_needs_no_deadline_or_hours_per_day():
-    past_task = {"type_id": "T1", "subject_id": "S1", "estimate_from": "own",
-                 "estimated_hours": 4, "is_retro": True}
-    assert controller.validate_plan(past_task, {"T1"}, {"S1"}) == {}
+def test_a_past_task_needs_what_the_student_expected_but_no_deadline(own_hours, is_fine):
+    past_task = {"course_id": "C1", "type_id": "T1", "has_assignment": True, "is_retro": True,
+                 "own_hours": own_hours}
+    problems = controller.validate_plan(past_task, {"T1"}, {"C1"})
+    assert list(problems) == ([] if is_fine else ["own_hours"])
 
 
 @pytest.mark.parametrize("actual_hours, is_fine", [

@@ -1,6 +1,16 @@
 [theme]
 base = "light"
-primaryColor = "#0f766e"
+primaryColor = "#7c3aed"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4eeff"
+textColor = "#2b1b4d"
+borderColor = "#cbbcf0"
+showWidgetBorder = true
+baseRadius = "0.9rem"
+buttonRadius = "0.9rem"
+# Two rounded fonts from Google that also have Hebrew letters
+font = "Rubik:https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap"
+headingFont = "Fredoka:https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap"
 
 [client]
 toolbarMode = "minimal"

@@ -3,9 +3,9 @@
 All the numbers here are invented for testing.
 """
 
-import io
-from datetime import date
-from pathlib import Path
+import base64
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import pytest
@@ -14,13 +14,14 @@ import requests
 import config
 import controller
 import model
+from model import read_assignment  # the real one, because conftest.py replaces model.read_assignment
 from pretend_sheet import BrokenTab, PretendTab, use_tabs
 
-DOCS = Path(__file__).parent.parent / "docs"
+JAN_4 = datetime(2027, 1, 4, 10, 30, tzinfo=ZoneInfo("Asia/Jerusalem"))
 
 
 def save_example_plan(**changes):
-    plan = {"type_id": "T1", "subject_id": "S1", "estimate_from": "own", "estimated_hours": 4,
+    plan = {"created_at": JAN_4, "course_id": "E52", "type_id": "T1", "estimated_hours": 4,
             "factor_used": 1.4, "expected_hours": 5.6, "deadline": date(2027, 1, 10),
             "hours_per_day": 1.5, "start_by": date(2027, 1, 6), "is_retro": False, "source": "web"}
     return model.save_plan({**plan, **changes})
@@ -28,16 +29,24 @@ def save_example_plan(**changes):
 
 # ---------- Reading and saving ----------
 
-def test_the_lists_that_a_user_can_choose_from(tabs):
+def test_the_task_types_that_a_user_can_choose_from(tabs):
     task_types = model.load_task_types()
     assert list(task_types["type_id"]) == ["T1", "T2", "T3", "T4", "T5"]
     assert list(task_types["start_factor"]) == [1.0] * 5
-    assert list(model.load_subjects()["subject_id"]) == [f"S{i}" for i in range(1, 8)]
+    assert set(config.TYPE_PICTURES) == set(task_types["type_id"])
+
+
+def test_every_course_has_one_name_and_every_degree_has_courses():
+    courses = model.load_courses()
+    assert not courses.isna().any(axis=None)
+    assert (courses.groupby("course_id")["course"].nunique() == 1).all()
+    assert (courses.groupby("degree")["course_id"].nunique() >= 5).all()
+    assert config.OTHER_COURSE not in set(courses["course_id"])
 
 
 def test_an_empty_sheet_works(tabs):
     tasks = controller.finished_tasks(model.load_plans(), model.load_reports(), test_mode=False)
-    plan = {"type_id": "T1", "subject_id": "S1", "estimate_from": "own"}
+    plan = {"type_id": "T1", "course_id": "E52"}
     assert controller.correction_factor(plan, tasks, start_factor=1.0) == (1.0, 0)
 
 
@@ -45,12 +54,14 @@ def test_a_saved_plan_can_be_read_back(tabs):
     code = save_example_plan()
     plan = model.load_plans().iloc[0]
     assert plan["plan_code"] == code
-    assert plan["subject_id"] == "S1"
+    assert plan["created_at"] == JAN_4
+    assert plan["course_id"] == "E52"
     assert plan["estimated_hours"] == 4
     assert plan["deadline"] == date(2027, 1, 10)
     assert plan["start_by"] == date(2027, 1, 6)
     assert plan["source"] == "web"
     assert not plan["is_retro"]
+    assert pd.isna(plan["own_hours"])  # an empty cell is a missing number
 
 
 def test_the_first_task_starts_a_calendar_and_the_next_ones_join_it(tabs):
@@ -62,27 +73,28 @@ def test_the_first_task_starts_a_calendar_and_the_next_ones_join_it(tabs):
 
 
 def test_a_past_task_saves_a_plan_without_dates_and_a_report(tabs):
-    plan = {"type_id": "T1", "estimated_hours": 2, "is_retro": True, "source": "web"}
+    plan = {"type_id": "T1", "estimated_hours": 2, "own_hours": 1.5, "is_retro": True,
+            "source": "web"}
     model.save_past_task(plan, {"actual_hours": 4, "on_time": True, "source": "web"})
     saved_plan, saved_report = tabs["plans"].records[0], tabs["reports"].records[0]
     assert saved_plan["deadline"] == saved_plan["hours_per_day"] == saved_plan["start_by"] == ""
     assert saved_plan["is_retro"]
     assert saved_report["plan_code"] == saved_plan["plan_code"]
-    assert len(model.load_plans()) == 1
+    assert list(model.load_plans()["own_hours"]) == [1.5]
 
 
 def test_a_report_changes_the_next_factor(tabs):
     code = save_example_plan(estimated_hours=2)
     model.save_report({"plan_code": code, "actual_hours": 8, "on_time": True, "source": "web"})
     tasks = controller.finished_tasks(model.load_plans(), model.load_reports(), test_mode=False)
-    plan = {"type_id": "T1", "subject_id": "S1", "estimate_from": "own"}
+    plan = {"type_id": "T1", "course_id": "E52"}
     factor, report_count = controller.correction_factor(plan, tasks, start_factor=1.0)
     assert factor == pytest.approx((4 + 5) / 6)
     assert report_count == 1
 
 
 def test_times_are_israel_time(tabs):
-    save_example_plan()
+    save_example_plan(created_at=model.current_time())
     saved = tabs["plans"].records[0]["created_at"]
     assert saved.endswith("+02:00") or saved.endswith("+03:00")
     assert str(model.load_plans()["created_at"].dt.tz) == "Asia/Jerusalem"
@@ -103,17 +115,17 @@ def test_a_code_is_never_used_twice(monkeypatch):
 def test_rows_broken_by_hand_are_skipped(tabs):
     save_example_plan()
     for bad_hours in ["", "four", 0, -2, 1000]:
-        tabs["plans"].append_row(["BADDD", "", "T1", bad_hours] + [""] * 14)
+        tabs["plans"].append_row(["BADDD", "", "E52", "T1", bad_hours] + [""] * 9)
     model.load_plans.clear()
     assert len(model.load_plans()) == 1
 
 
 def test_an_older_sheet_gets_the_new_headings():
     columns = model.TABLES["plans"]
-    tab = PretendTab([columns[:11], ["AB2CD"] + [""] * 10])
+    tab = PretendTab([columns[:12], ["AB2CD"] + [""] * 11])
     model.add_new_headings(tab, columns)
     assert tab.row_values(1) == columns
-    assert tab.updated_cell == "L1"  # after the 11 old headings
+    assert tab.updated_cell == "M1"  # after the 12 old headings
     assert tab.col_count == len(columns)
 
 
@@ -144,20 +156,6 @@ def test_the_notebook_file_is_read(monkeypatch, tmp_path):
     assert factors.loc[0, "cutoff"] == pd.Timestamp("2027-01-06 12:00", tz="Asia/Jerusalem")
 
 
-# ---------- Reading a PDF ----------
-
-@pytest.mark.parametrize("name", ["sample_assignment_en.pdf", "sample_assignment_he.pdf"])
-def test_our_sample_assignments_have_seven_questions(name):
-    file = io.BytesIO((DOCS / name).read_bytes())
-    text, page_count = model.read_pdf(file)
-    assert page_count == 1
-    assert controller.count_questions(text) == 7
-
-
-def test_a_file_that_is_not_a_pdf_has_no_pages():
-    assert model.read_pdf(io.BytesIO(b"this is not a PDF")) == ("", 0)
-
-
 # ---------- Asking the AI ----------
 
 class PretendAnswer:
@@ -170,41 +168,81 @@ class PretendAnswer:
         return self.content
 
 
-def estimate_in(text):
+def answer_with(text):
     """What Google sends back if the AI writes this text."""
     return PretendAnswer({"candidates": [{"content": {"parts": [{"text": text}]}}]})
 
 
-def ask_for_estimate(monkeypatch, post):
-    """Ask for an estimate, but call the function post instead of Google."""
+def refusal(message):
+    """What Google sends back if it does not let the AI answer."""
+    return PretendAnswer({"error": {"code": 503, "message": message}})
+
+
+def ask(monkeypatch, post, pdf=None, text="1. Find the price."):
+    """Read an assignment, but call the function post instead of Google."""
     monkeypatch.setattr(model.st, "secrets", {"gemini_key": "made-up"})
+    monkeypatch.setattr(config, "AI_PAUSE_SECONDS", 0)
     monkeypatch.setattr(requests, "post", post)
-    model.ask_gemini.clear()
-    return model.ai_estimate("1. Add the numbers.", "Problem set", "Math", question_count=1)
+    read_assignment.clear()
+    return read_assignment(pdf=pdf, text=text, about="Problem set, Calculus I", language="English")
 
 
-def test_the_answer_of_the_ai_is_a_number_of_hours(monkeypatch):
-    def post(*args, **options):
-        return estimate_in('{"hours": 6.5}')
-    assert ask_for_estimate(monkeypatch, post) == (6.5, None)
+GOOD_ANSWER = '{"questions": [{"name": "1", "work": "Find the price", "minutes": 25}]}'
 
 
-@pytest.mark.parametrize("answer", ['{"hours": 0}', '{"hours": 5000}', '{"hours": "soon"}', "Hi"])
-def test_a_strange_answer_of_the_ai_is_ignored(monkeypatch, answer):
-    def post(*args, **options):
-        return estimate_in(answer)
-    hours, problem = ask_for_estimate(monkeypatch, post)
-    assert hours is None
-    assert problem
+def test_the_ai_gives_every_question_its_own_time(monkeypatch):
+    questions = ask(monkeypatch, lambda *args, **options: answer_with(GOOD_ANSWER))
+    assert questions == [{"name": "1", "work": "Find the price", "minutes": 25}]
 
 
-def test_if_google_refuses_we_get_its_reason(monkeypatch):
-    def post(*args, **options):
-        return PretendAnswer({"error": {"code": 429, "message": "You used all of today's quota."}})
-    assert ask_for_estimate(monkeypatch, post) == (None, "You used all of today's quota.")
+def test_the_ai_gets_the_file_and_the_text(monkeypatch):
+    sent = {}
+
+    def post(address, **options):
+        sent.update(options["json"])
+        return answer_with(GOOD_ANSWER)
+
+    ask(monkeypatch, post, pdf=b"a PDF", text="1. Find the price.")
+    about, pdf, text = sent["contents"][0]["parts"]
+    assert "Problem set, Calculus I" in about["text"] and "English" in about["text"]
+    assert base64.b64decode(pdf["inlineData"]["data"]) == b"a PDF"
+    assert "1. Find the price." in text["text"]
 
 
-def test_no_answer_from_the_ai_is_fine_and_never_shows_our_key(monkeypatch):
+def test_if_one_ai_is_busy_we_ask_the_next_one(monkeypatch):
+    asked = []
+
+    def post(address, **options):
+        asked.append(address)
+        return refusal("This model is busy.") if len(asked) == 1 else answer_with(GOOD_ANSWER)
+
+    assert len(ask(monkeypatch, post)) == 1
+    assert len(asked) == 2
+    assert config.AI_MODELS[0] in asked[0] and config.AI_MODELS[1] in asked[1]
+
+
+def test_if_every_ai_is_busy_we_get_the_reason(monkeypatch):
+    with pytest.raises(model.AIError, match="try again") as error:
+        ask(monkeypatch, lambda *args, **options: refusal("This model is busy."))
+    assert error.value.reason == "This model is busy."
+
+
+@pytest.mark.parametrize("answer", ["Hi", "{}", '{"questions": [{"name": "1"}]}'])
+def test_a_strange_answer_of_the_ai_is_an_error(monkeypatch, answer):
+    with pytest.raises(model.AIError, match="try again"):
+        ask(monkeypatch, lambda *args, **options: answer_with(answer))
+
+
+def test_a_text_without_questions_gets_its_own_message(monkeypatch):
+    with pytest.raises(model.AIError, match="We found no questions"):
+        ask(monkeypatch, lambda *args, **options: answer_with('{"questions": []}'))
+
+
+def test_an_error_never_shows_our_key(monkeypatch):
     def post(*args, headers, **options):
         raise requests.ConnectionError(f"no internet, headers {headers}")
-    assert ask_for_estimate(monkeypatch, post) == (None, "ConnectionError")
+
+    with pytest.raises(model.AIError) as error:
+        ask(monkeypatch, post)
+    assert error.value.reason == "ConnectionError"
+    assert "made-up" not in str(error.value)

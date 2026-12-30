@@ -5,8 +5,8 @@ the Google Sheet. It gets values and tables, and returns answers.
 """
 
 import math
-import re
-from datetime import timedelta
+from datetime import timedelta, timezone
+from urllib.parse import urlencode
 
 import config
 
@@ -38,13 +38,22 @@ def finished_tasks(plans, reports, test_mode):
     return tasks
 
 
+# ---------- The estimate ----------
+
+def total_hours(questions):
+    """The time for the whole assignment: the minutes of all its questions together, in hours."""
+    hours = sum(question["minutes"] for question in questions) / 60
+    hours = min(max(hours, config.MIN_ESTIMATED_HOURS), config.MAX_ESTIMATED_HOURS)
+    return round(hours, 1)
+
+
 # ---------- The correction factor ----------
 
-def notebook_result(plan, notebook_factors):
+def notebook_result(type_id, notebook_factors):
     """Our notebook's row for this task type, or None if we can't use one."""
-    if notebook_factors is None or plan["estimate_from"] != config.FROM_USER:
-        return None  # the notebook studies only the estimates that students made themselves
-    same_type = notebook_factors["type_id"] == plan["type_id"]
+    if notebook_factors is None:
+        return None
+    same_type = notebook_factors["type_id"] == type_id
     enough_reports = notebook_factors["n"] >= config.MIN_NOTEBOOK_REPORTS
     rows = notebook_factors[same_type & enough_reports]
     if rows.empty:
@@ -66,11 +75,8 @@ def correction_factor(plan, tasks, start_factor, notebook_factors=None):
 
     Returns two values: the factor, and how many reports are behind it.
     """
-    # Learn only from tasks of the same type, whose estimate was made in the same way.
-    same_type = tasks["type_id"] == plan["type_id"]
-    same_way = tasks["estimate_from"] == plan["estimate_from"]
-    tasks = tasks[same_type & same_way]
-    notebook = notebook_result(plan, notebook_factors)
+    tasks = tasks[tasks["type_id"] == plan["type_id"]]  # learn only from the same task type
+    notebook = notebook_result(plan["type_id"], notebook_factors)
 
     if notebook is not None:
         # The notebook already used the older reports, so count only the newer ones.
@@ -81,11 +87,11 @@ def correction_factor(plan, tasks, start_factor, notebook_factors=None):
         prior = start_factor
         notebook_reports = 0
 
-    # First the reports from other subjects move the prior. Then the reports from this
-    # subject correct it. So every report counts once, and this subject counts the most.
-    same_subject = tasks["subject_id"] == plan["subject_id"]
-    prior = weighted_factor(tasks[~same_subject]["ratio"], prior)
-    factor = weighted_factor(tasks[same_subject]["ratio"], prior)
+    # First the reports from other courses move the prior. Then the reports from this
+    # course correct it. So every report counts once, and this course counts the most.
+    same_course = tasks["course_id"] == plan["course_id"]
+    prior = weighted_factor(tasks[~same_course]["ratio"], prior)
+    factor = weighted_factor(tasks[same_course]["ratio"], prior)
 
     return float(factor), int(notebook_reports + len(tasks))
 
@@ -97,52 +103,6 @@ def evidence_level(report_count):
     if report_count >= config.MEDIUM_EVIDENCE_REPORTS:
         return "Medium"
     return "Low"
-
-
-# ---------- Estimating from a PDF ----------
-
-def question_level(line):
-    """What kind of question starts on this line: 1 is the largest kind and 5 the smallest.
-
-    None means that the line is ordinary text.
-    """
-    for level, pattern in enumerate(config.QUESTION_PATTERNS, start=1):
-        if re.match(pattern, line.strip(), re.IGNORECASE):
-            return level
-    return None
-
-
-def count_questions(text):
-    """How many questions there are to solve in this text.
-
-    A question with parts counts as its parts: question 1 with a, b and c is 3 questions.
-    If there are no numbered questions, the whole assignment counts as one.
-    """
-    levels = [question_level(line) for line in text.splitlines()]
-    levels = [level for level in levels if level is not None]
-
-    question_count = 0
-    for level, next_level in zip(levels, levels[1:] + [0]):
-        has_parts = next_level > level  # the next line belongs to a smaller kind
-        if not has_parts:
-            question_count += 1
-    return min(max(question_count, config.MIN_QUESTIONS), config.MAX_QUESTIONS)
-
-
-def hours_from_counting(type_id, question_count, page_count):
-    """Our first guess for a task, from what we counted in its PDF."""
-    start, for_question, for_page = config.PDF_HOURS.get(type_id, config.PDF_HOURS_OTHER)
-    return start + for_question * question_count + for_page * page_count
-
-
-def pdf_estimate(counted_hours, ai_hours):
-    """The estimate for a PDF: our counting together with the AI, if the AI answered."""
-    if ai_hours is None:
-        hours = counted_hours
-    else:
-        hours = (1 - config.AI_WEIGHT) * counted_hours + config.AI_WEIGHT * ai_hours
-    hours = min(max(hours, config.MIN_ESTIMATED_HOURS), config.MAX_ESTIMATED_HOURS)
-    return round(hours, 1)
 
 
 # ---------- The recommendation ----------
@@ -273,12 +233,55 @@ def calendar_weeks(tasks, today):
     return weeks
 
 
+# ---------- Google Calendar and Apple Calendar ----------
+
+def google_calendar_link(plan, title, notes):
+    """A link that opens Google Calendar with the work days filled in. The user presses Save."""
+    period = work_period(plan)
+    day_after = period["last_day"] + timedelta(days=1)  # Google wants the first day that is free
+    event = {
+        "action": "TEMPLATE",
+        "text": title,
+        "details": notes,
+        "dates": f"{period['first_day']:%Y%m%d}/{day_after:%Y%m%d}",
+    }
+    return "https://calendar.google.com/calendar/render?" + urlencode(event)
+
+
+def calendar_file(plan, title, notes):
+    """The same event as a file, for Apple Calendar and Outlook. Its lines follow a standard."""
+    period = work_period(plan)
+    day_after = period["last_day"] + timedelta(days=1)
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//StartBy//StartBy//EN",
+        "BEGIN:VEVENT",
+        f"UID:{plan['plan_code']}@startby",
+        f"DTSTAMP:{plan['created_at'].astimezone(timezone.utc):%Y%m%dT%H%M%SZ}",
+        f"DTSTART;VALUE=DATE:{period['first_day']:%Y%m%d}",
+        f"DTEND;VALUE=DATE:{day_after:%Y%m%d}",
+        f"SUMMARY:{text_for_file(title)}",
+        f"DESCRIPTION:{text_for_file(notes)}",
+        "END:VEVENT",
+        "END:VCALENDAR",
+    ]
+    return "\r\n".join(lines) + "\r\n"
+
+
+def text_for_file(text):
+    """In a calendar file, some characters have a meaning. A backslash turns that off."""
+    for character in ["\\", ";", ","]:
+        text = text.replace(character, "\\" + character)
+    return text.replace("\n", "\\n")
+
+
 # ---------- Insights ----------
 
 def summary_by(id_column, tasks):
-    """Average estimated and actual hours for each task type or each subject with reports.
+    """Average estimated and actual hours for each task type or each course with reports.
 
-    id_column is type_id or subject_id.
+    id_column is type_id or course_id.
     """
     return tasks.groupby(id_column, as_index=False).agg(
         report_count=("actual_hours", "size"),
@@ -301,48 +304,42 @@ def hours_problem(hours, smallest, largest):
     return None
 
 
-def questions_problem(question_count):
-    """The same check for a number of questions."""
-    smallest, largest = config.MIN_QUESTIONS, config.MAX_QUESTIONS
-    if question_count is None or not smallest <= question_count <= largest:
-        return f"Enter a number of questions from {smallest} to {largest}."
-    return None
-
-
 def without_empty(problems):
     """Keep only the fields that have a problem."""
     return {field: message for field, message in problems.items() if message}
 
 
-def validate_plan(plan, known_types, known_subjects, today=None):
-    """Check a plan before saving it.
+def validate_plan(plan, known_types, known_courses, today=None):
+    """Check a plan before we estimate and save it.
 
-    A plan is a dictionary with the fields of the plans table. The answer is a dictionary
-    of field name and message. Empty means the plan is fine.
-    A past task (is_retro) has no deadline and no hours per day, so it doesn't need today.
+    A plan is a dictionary with the fields of the plans table, and with has_assignment. The
+    answer is a dictionary of field name and message. Empty means the plan is fine.
+    A past task (is_retro) has no deadline and no hours per day, so it doesn't need today. But
+    we ask what the student had expected.
     """
     problems = {}
+
+    if plan["course_id"] not in known_courses:
+        problems["course_id"] = "Choose a course from the list."
 
     if plan["type_id"] not in known_types:
         problems["type_id"] = "Choose a task type from the list."
 
-    if plan["subject_id"] not in known_subjects:
-        problems["subject_id"] = "Choose a subject from the list."
+    if not plan["has_assignment"]:
+        problems["assignment"] = "Upload the assignment, or paste its text."
 
-    if plan["estimate_from"] == config.FROM_PDF:
-        problems["question_count"] = questions_problem(plan["question_count"])
-    else:
-        problems["estimated_hours"] = hours_problem(
-            plan["estimated_hours"], config.MIN_ESTIMATED_HOURS, config.MAX_ESTIMATED_HOURS)
+    if plan["is_retro"]:
+        problems["own_hours"] = hours_problem(
+            plan["own_hours"], config.MIN_ESTIMATED_HOURS, config.MAX_ESTIMATED_HOURS)
+        return without_empty(problems)
 
-    if not plan["is_retro"]:
-        problems["hours_per_day"] = hours_problem(
-            plan["hours_per_day"], config.MIN_HOURS_PER_DAY, config.MAX_HOURS_PER_DAY)
+    problems["hours_per_day"] = hours_problem(
+        plan["hours_per_day"], config.MIN_HOURS_PER_DAY, config.MAX_HOURS_PER_DAY)
 
-        if plan["deadline"] is None:
-            problems["deadline"] = "Choose a deadline."
-        elif plan["deadline"] < today:
-            problems["deadline"] = "The deadline has already passed. Choose today or a later day."
+    if plan["deadline"] is None:
+        problems["deadline"] = "Choose a deadline."
+    elif plan["deadline"] < today:
+        problems["deadline"] = "The deadline has already passed. Choose today or a later day."
 
     return without_empty(problems)
 

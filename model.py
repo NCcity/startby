@@ -1,41 +1,40 @@
 """MODEL: the data of StartBy.
 
-Reads and adds rows in a private Google Sheet with four tabs, reads the text
-of a PDF, and asks Google's AI. This is the only file that talks to Google.
-It does not calculate recommendations.
+Reads and adds rows in a private Google Sheet with three tabs, reads the list of
+courses, and asks Google's AI about an assignment. This is the only file that talks
+to Google. It does not calculate recommendations.
 """
 
+import base64
 import json
 import logging
 import random
-import threading
+import time
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import gspread
 import pandas as pd
-import pypdfium2
 import requests
 import streamlit as st
 
 import config
 
-# The four tables and their fields. Each table is one tab in the sheet.
-# plans.type_id refers to task_types, plans.subject_id refers to subjects, and
-# reports.plan_code refers to plans. Add new fields only at the end of a list.
+# The three tables in the sheet and their fields. Each table is one tab.
+# plans.type_id refers to task_types, plans.course_id refers to the courses in
+# data/courses.csv, and reports.plan_code refers to plans.
+# Add new fields only at the end of a list.
 TABLES = {
     "task_types": ["type_id", "name", "start_factor"],
-    "subjects": ["subject_id", "name"],
-    "plans": ["plan_code", "created_at", "type_id", "estimated_hours", "factor_used",
-              "expected_hours", "deadline", "hours_per_day", "start_by", "is_retro", "source",
-              "subject_id", "estimate_from", "question_count", "page_count", "counted_hours",
-              "ai_hours", "calendar_code"],
+    "plans": ["plan_code", "created_at", "course_id", "type_id", "estimated_hours",
+              "factor_used", "expected_hours", "deadline", "hours_per_day", "start_by",
+              "is_retro", "own_hours", "source", "calendar_code"],
     "reports": ["report_id", "submitted_at", "plan_code", "actual_hours", "on_time", "source"],
 }
 
 # The rows we write ourselves when a tab is new
-FIRST_ROWS = {"task_types": config.TASK_TYPES, "subjects": config.SUBJECTS}
+FIRST_ROWS = {"task_types": config.TASK_TYPES}
 
 
 class SheetError(Exception):
@@ -43,7 +42,11 @@ class SheetError(Exception):
 
 
 class AIError(Exception):
-    """Google refused our question to the AI. The text is Google's own reason."""
+    """We got no estimate from the AI. The text is a message for the user."""
+
+    def __init__(self, message, reason):
+        super().__init__(message)
+        self.reason = reason  # what really happened, for our team
 
 
 def current_time():
@@ -57,7 +60,7 @@ def current_time():
 def open_tabs():
     """Connect to the sheet and return its tabs by name.
 
-    The first time, it also creates the four tabs with their headings.
+    The first time, it also creates the tabs with their headings.
     """
     key = json.loads(st.secrets["service_account"])
     client = gspread.service_account_from_dict(key)
@@ -134,16 +137,19 @@ def load_task_types():
 
 
 @st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
-def load_subjects():
-    """The subjects a user can choose from."""
-    return read_table("subjects")
+def load_courses():
+    """The degrees and their courses, from the file that we made from Reichman's yearbooks.
+
+    A course that belongs to three degrees has three rows, with the same course_id.
+    """
+    return pd.read_csv(Path(__file__).parent / config.COURSES_FILE)
 
 
 @st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
 def load_plans():
     """All plans. Skips rows with impossible hours, in case someone edited the sheet by hand."""
     plans = to_numbers(read_table("plans"), ["estimated_hours", "factor_used", "expected_hours",
-                                             "hours_per_day"])
+                                             "hours_per_day", "own_hours"])
     plans = to_dates(plans, ["deadline", "start_by"])
     plans["created_at"] = to_israel_time(plans["created_at"])
 
@@ -175,84 +181,84 @@ def load_notebook_factors():
     return factors
 
 
-# ---------- Reading a PDF ----------
-
-one_at_a_time = threading.Lock()  # pypdfium2 breaks if two users read a PDF at the same moment
-
-
-def read_pdf(file):
-    """The text of a PDF and its number of pages. The file is not saved anywhere.
-
-    We read at most MAX_PDF_PAGES pages. If we can't open the file, there are 0 pages.
-    """
-    with one_at_a_time:
-        try:
-            with pypdfium2.PdfDocument(file.getvalue()) as pdf:
-                page_count = min(len(pdf), config.MAX_PDF_PAGES)
-                pages = [pdf[number].get_textpage().get_text_range()
-                         for number in range(page_count)]
-        except pypdfium2.PdfiumError:
-            return "", 0
-    return "\n".join(pages), page_count
-
-
 # ---------- Asking the AI ----------
 
-def ai_is_ready():
-    """Is there a key for the AI? Without one, the app works with our counting alone."""
-    return "gemini_key" in st.secrets
+NO_ANSWER = "The AI can't read the assignment right now. Please try again in a minute."
+
+# What an answer must look like: a list of questions, each with its name, its work and its time
+AI_ANSWER = {
+    "type": "object",
+    "properties": {"questions": {"type": "array", "items": {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string", "description": "The number of the question, such as 2b"},
+            "work": {"type": "string", "description": "What to do, in 3 to 8 words"},
+            "minutes": {"type": "number", "description": "The time an average student needs"},
+        },
+        "required": ["name", "work", "minutes"],
+    }}},
+    "required": ["questions"],
+}
 
 
-@st.cache_data(max_entries=100, show_spinner=False)  # the same question gets the same answer
-def ask_gemini(question):
-    """Send a question to Google's AI. The answer is a number of hours."""
-    address = "https://generativelanguage.googleapis.com/v1beta/models/"
+def ask_gemini(ai_model, parts):
+    """Send the parts of our question to one of Google's AIs. Returns Google's whole answer."""
+    address = f"https://generativelanguage.googleapis.com/v1beta/models/{ai_model}:generateContent"
     response = requests.post(
-        f"{address}{config.AI_MODEL}:generateContent",
+        address,
         headers={"x-goog-api-key": st.secrets["gemini_key"].strip()},
         json={
             "systemInstruction": {"parts": [{"text": config.AI_ROLE}]},
-            "contents": [{"parts": [{"text": question}]}],
+            "contents": [{"parts": parts}],
             "generationConfig": {
                 "thinkingConfig": {"thinkingLevel": "MEDIUM"},  # think before you answer
-                "responseMimeType": "application/json",  # the answer looks like {"hours": 4.5}
-                "responseJsonSchema": {
-                    "type": "object",
-                    "properties": {"hours": {"type": "number"}},
-                    "required": ["hours"],
-                },
+                "responseMimeType": "application/json",
+                "responseJsonSchema": AI_ANSWER,
             },
         },
         timeout=config.AI_WAIT_SECONDS,
     )
-    answer = response.json()
-    if "error" in answer:
-        raise AIError(answer["error"]["message"])
-    text = answer["candidates"][0]["content"]["parts"][0]["text"]
-    return float(json.loads(text)["hours"])
+    return response.json()
 
 
-def ai_estimate(text, type_name, subject_name, question_count):
-    """How many hours the AI expects for an assignment.
+def first_answer(parts):
+    """Ask Google's AIs one after the other, until one of them answers. Returns its text."""
+    for ai_model in config.AI_MODELS:
+        answer = ask_gemini(ai_model, parts)
+        if "error" not in answer:
+            return answer["candidates"][0]["content"]["parts"][0]["text"]
+        time.sleep(config.AI_PAUSE_SECONDS)
+    raise AIError(NO_ANSWER, answer["error"]["message"])
 
-    The AI can fail for many reasons, such as a daily limit. Then the app goes on without it.
-    Returns two values: the hours, and the problem. One of them is always None.
+
+@st.cache_data(max_entries=100, show_spinner=False)  # the same assignment gets the same answer
+def read_assignment(pdf, text, about, language):
+    """The questions of an assignment, with their work and the minutes an average student needs.
+
+    pdf is the content of a file, or None. text is what the user pasted, or an empty text.
+    We save nothing of the assignment. The answer is a list of dictionaries.
     """
-    question = (f"Task type: {type_name}\nSubject: {subject_name}\n"
-                f"Number of questions to solve: {question_count}\n"
-                f"<assignment>\n{text[:config.AI_MAX_TEXT]}\n</assignment>")
-    try:
-        hours = ask_gemini(question)
-    except AIError as error:
-        logging.exception("Google refused our question to the AI")
-        return None, str(error)
-    except Exception as error:
-        logging.exception("The AI did not answer")
-        return None, type(error).__name__  # only its name, because its text could show our key
+    parts = [{"text": f"{about}\nWrite the work of each question in {language}."}]
+    if pdf is not None:
+        content = base64.b64encode(pdf).decode()  # Google wants a file as letters
+        parts.append({"inlineData": {"mimeType": "application/pdf", "data": content}})
+    if text:
+        parts.append({"text": f"<assignment>\n{text}\n</assignment>"})
 
-    if config.MIN_ESTIMATED_HOURS <= hours <= config.MAX_ESTIMATED_HOURS:
-        return hours, None
-    return None, f"The AI answered {hours} hours"
+    try:
+        questions = json.loads(first_answer(parts))["questions"]
+        minutes = sum(question["minutes"] for question in questions)
+    except AIError:
+        raise
+    except Exception as error:
+        logging.exception("The AI gave no estimate")
+        # Only the kind of error, because its text could show our key
+        raise AIError(NO_ANSWER, type(error).__name__) from error
+
+    if minutes <= 0:
+        raise AIError("We found no questions in this assignment. Is it the right one?",
+                      "The AI found no questions")
+    return questions
 
 
 # ---------- Adding rows ----------
@@ -295,7 +301,7 @@ def append_row(name, row):
 def save_plan(plan):
     """Save a plan that the controller has already checked. Returns its plan code."""
     plan_code = new_code(load_plans()["plan_code"])
-    append_row("plans", {**plan, "plan_code": plan_code, "created_at": current_time()})
+    append_row("plans", {**plan, "plan_code": plan_code})
     load_plans.clear()  # so the next read includes the new row
     return plan_code
 

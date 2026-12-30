@@ -5,10 +5,13 @@ import pytest
 import model
 from pretend_sheet import PretendTab, use_tabs
 
+QUESTIONS = [{"name": "1", "work": "Find the price", "minutes": 90},
+             {"name": "2", "work": "Draw the graph", "minutes": 150}]
+
 
 @pytest.fixture
 def tabs(monkeypatch):
-    """Four pretend tabs: the task types and subjects are filled in, the other two are empty."""
+    """Three pretend tabs: the task types are filled in, and the other two are empty."""
     tabs = {name: PretendTab([columns] + model.FIRST_ROWS.get(name, []))
             for name, columns in model.TABLES.items()}
     use_tabs(monkeypatch, tabs)
@@ -17,5 +20,5 @@ def tabs(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_real_ai(monkeypatch):
-    """The tests never ask the real AI, even on a computer that has a key."""
-    monkeypatch.setattr(model, "ai_is_ready", lambda: False)
+    """The tests never ask the real AI. The pretend one always finds 2 questions, for 4 hours."""
+    monkeypatch.setattr(model, "read_assignment", lambda **assignment: QUESTIONS)

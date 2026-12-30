@@ -55,29 +55,32 @@ def change_language():
     st.query_params["lang"] = "he" if state.hebrew else "en"
 
 
-st.set_page_config(page_title="StartBy", layout="centered")
-pages = [
-    st.Page("views/plan.py", title=say("Plan a task"), default=True),
-    st.Page("views/report.py", title=say("Report time")),
-    st.Page("views/my_calendar.py", title=say("Calendar"), url_path="calendar"),
-    st.Page("views/insights.py", title=say("Insights")),
-]
-current_page = st.navigation(pages, position="hidden")
-plan_page, report_page, calendar_page, insights_page = pages
+st.set_page_config(page_title="StartBy", page_icon=str(common.PICTURES / "logo.svg"),
+                   layout="centered")
+pages = {
+    "plan": st.Page("views/plan.py", title=say("Plan a task"), icon="✏️", default=True),
+    "report": st.Page("views/report.py", title=say("Report time"), icon="⏱️"),
+    "calendar": st.Page("views/my_calendar.py", title=say("Calendar"), icon="📅",
+                        url_path="calendar"),
+    "insights": st.Page("views/insights.py", title=say("Insights"), icon="📊"),
+}
+current_page = st.navigation(list(pages.values()), position="hidden")
 
-st.html("<style>.stMainBlockContainer {padding-top: 3rem}</style>")  # less empty space on phones
+st.html(FOLDER / "views" / "style.css")
 if state.hebrew:
     st.html(FOLDER / "views" / "hebrew.css")  # turns the screens from right to left
 
-with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-    st.markdown("#### :primary[StartBy]", width="content")
-    st.button("English" if state.hebrew else "עברית", type="tertiary", on_click=change_language)
+with st.container(key="top", horizontal=True, vertical_alignment="center"):
+    st.image(common.PICTURES / "logo.svg", width=44)
+    st.markdown("### StartBy")
+    st.button("English" if state.hebrew else "עברית", on_click=change_language)
 
-with st.container(horizontal=True):
-    st.page_link(plan_page, query_params=common.address())
-    st.page_link(report_page, query_params=common.address())
-    st.page_link(calendar_page, query_params=common.address(**calendar_address))
-    st.page_link(insights_page, query_params=common.address())
+# The menu: a coloured tile for each screen. The tile of the current screen is filled.
+for column, (name, page) in zip(st.columns(4, gap="xsmall", wrap=False), pages.items()):
+    look = "on" if page == current_page else "off"
+    extra = calendar_address if name == "calendar" else {}
+    with column.container(key=f"menu_{look}_{name}"):
+        st.page_link(page, query_params=common.address(**extra), width="stretch")
 
 if state.test_mode:
     st.badge(say("Test mode"), color="gray")

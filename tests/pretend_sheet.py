@@ -54,5 +54,5 @@ def use_tabs(monkeypatch, tabs):
         return tabs
     open_tabs.clear = lambda: None
     monkeypatch.setattr(model, "open_tabs", open_tabs)
-    for load in [model.load_task_types, model.load_subjects, model.load_plans, model.load_reports]:
+    for load in [model.load_task_types, model.load_plans, model.load_reports]:
         load.clear()
