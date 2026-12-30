@@ -26,8 +26,7 @@ You need Python 3.11 or newer. In a terminal, in this folder:
 ## Connect the Google Sheet
 
 One team member does this once, with a **personal** Google account. A university account may
-block it. It is free. Don't add a payment card or start the free trial: that can create a Google
-"organization", and new organizations block step 5.
+block it. It is free, and it does not need a payment card or the free trial.
 
 1. Open <https://sheets.new> and name the sheet `StartBy data`. Leave it empty. The app adds the
    tabs and headings by itself.
@@ -45,6 +44,21 @@ block it. It is free. Don't add a payment card or start the free trial: that can
    click **Share**. Leave general access on **Restricted**.
 7. Copy `.streamlit/secrets.toml.example`, name the copy `secrets.toml`, and paste in the sheet's
    link and everything from the key file.
+
+**If step 5 says that key creation is disabled:** Google gives new accounts their own
+"organization", which blocks keys by default. If the organization is your own (its name is
+usually your username followed by `-org`), you can allow keys for this one project:
+
+1. Open <https://console.cloud.google.com/iam-admin/iam> and choose the organization, not the
+   project, in the list at the top. Click **Grant access**, enter your own Gmail address, choose
+   the role **Organization Policy Administrator** and click **Save**.
+2. Open <https://console.cloud.google.com/iam-admin/orgpolicies/list> and choose the `StartBy`
+   project at the top. Search for `disableServiceAccountKeyCreation` and open the result.
+3. Click **Manage policy**, choose **Override parent's policy**, click **Add a rule**, set
+   Enforcement to **Off** and click **Set policy**. If the search shows two results, do this for
+   both.
+4. Wait up to 15 minutes and repeat step 5. After the file downloads, you can turn the block on
+   again.
 
 **Keep the key secret.** Anyone who has it can change the sheet. Don't send it in a chat or an
 email, and never put it on GitHub. Git already ignores `secrets.toml` and every `.json` file. If
