@@ -153,10 +153,11 @@ def ask_first_day(task):
     if task["start_by"] <= now.date() and not are_over:
         return  # the work has to start today, so there is nothing to choose
 
-    first_day = slots[0][0].date() if slots else None
-    st.date_input(say("When do you want to start?"), value=first_day, min_value=now.date(),
-                  max_value=max(task["start_by"], first_day or now.date()), format="DD/MM/YYYY",
-                  key=f"first_day_{task['plan_code']}", on_change=lambda: change_first_day(task))
+    key = f"first_day_{task['plan_code']}"
+    state[key] = slots[0][0].date() if slots else None  # the day on which the times start now
+    st.date_input(say("When do you want to start?"), value=None, min_value=now.date(),
+                  max_value=max(task["start_by"], state[key] or now.date()), format="DD/MM/YYYY",
+                  key=key, on_change=lambda: change_first_day(task))
     if are_over:
         st.caption(say("The planned times are over. If there is still work to do, choose a new "
                        "day."))
@@ -168,8 +169,10 @@ def ask_first_day(task):
 def change_first_day(task):
     """Runs when the user chooses another day."""
     plan_code = task["plan_code"]
-    first_day = state[f"first_day_{plan_code}"].isoformat()
-    memory.remember("first_days", {**first_days(), plan_code: first_day})
+    first_day = state[f"first_day_{plan_code}"]
+    if first_day is None:
+        return  # they emptied the field, so it gets its day back
+    memory.remember("first_days", {**first_days(), plan_code: first_day.isoformat()})
     find_slots(task)
 
 

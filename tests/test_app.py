@@ -468,13 +468,18 @@ def test_a_calendar_can_be_disconnected(tabs, own_calendar):
 def google(monkeypatch):
     """A pretend Google. The user has a shift from 12:00 to 19:00 on January 4, like in own_calendar.
 
-    google.window is what comes out of Google's window: nothing, a code or a failure.
+    google.window is what comes out of Google's window: nothing, a code or a failure. And
+    google.button is what our button got the last time.
     """
     google = PretendGoogle()
     google.connect(monkeypatch)
     google.window = {}
-    monkeypatch.setattr(sign_in, "google_button", lambda **options: SimpleNamespace(
-        **{"code": None, "failed": None, **google.window}))
+
+    def button(data, **options):
+        google.button = data
+        return SimpleNamespace(**{"code": None, "failed": None, **google.window})
+
+    monkeypatch.setattr(sign_in, "google_button", button)
     return google
 
 
@@ -532,6 +537,7 @@ def test_after_the_sign_in_one_press_adds_all_the_times(tabs, google, screen):
     assert not time_buttons(app)
     # Now we know that the user is busy on January 4, so the work starts a day later
     assert "- Tuesday, January 5, 17:00 to 18:30\n- Wednesday, January 6" in all_text(app)
+    assert app.date_input[0].value == date(2027, 1, 5)
     assert google.our_events() == [] and THEY_ARE_THERE not in all_text(app)
 
     press(app, ADD)
@@ -541,6 +547,17 @@ def test_after_the_sign_in_one_press_adds_all_the_times(tabs, google, screen):
     event = google.events["ours@example.com"][0]
     assert "Calculus I" in event["summary"]
     assert tabs["plans"].records[0]["plan_code"] in event["description"]
+
+
+def test_only_the_times_to_come_go_to_google(tabs, google, monkeypatch):
+    app = plan_a_task(sign_in_with(google, open_app()))
+    set_clock(monkeypatch, day=6)
+    press(app, ADD)
+    assert google.our_events() == ["2027-01-06T17:00", "2027-01-07T17:00"]
+    set_clock(monkeypatch, day=9)
+    app.run()
+    assert ADD not in [button.label for button in app.button]
+    assert THEY_ARE_THERE not in all_text(app)  # they are over
 
 
 def test_one_press_on_the_calendar_screen_adds_all_the_tasks(tabs, google):
@@ -559,17 +576,37 @@ def test_another_first_day_moves_the_times_in_google_too(tabs, google):
     assert THEY_ARE_THERE in all_text(app)
 
 
+def test_the_field_shows_the_day_on_which_the_work_really_starts(tabs, google):
+    google.events["me@example.com"].append(make_event("2027-01-07T05:00:00Z",
+                                                      "2027-01-07T21:00:00Z"))
+    app = plan_a_task(sign_in_with(google, open_app()))
+    app.date_input[0].set_value(date(2027, 1, 7)).run()  # the user is busy all day
+    assert app.date_input[0].value == date(2027, 1, 8)
+    app.date_input[0].set_value(None).run()  # this field can't stay empty
+    assert app.date_input[0].value == date(2027, 1, 8)
+    assert "- Friday, January 8, 17:00 to 18:30" in all_text(app)
+
+
+def test_the_browser_keeps_the_new_times_before_we_ask_google(tabs, google, browser, monkeypatch):
+    app = plan_and_add(sign_in_with(google, open_app()))
+    kept = []
+    monkeypatch.setattr(google_account, "replace_events",
+                        lambda *task: kept.append(json.dumps(browser["times"])))
+    app.date_input[0].set_value(date(2027, 1, 7)).run()
+    assert "2027-01-09T17:00" in kept[0]  # so nothing gets lost if the user closes the app now
+
+
 def test_another_first_day_adds_nothing_if_the_user_did_not_ask_for_it(tabs, google):
     app = plan_a_task(sign_in_with(google, open_app()))
     app.date_input[0].set_value(date(2027, 1, 7)).run()
     assert google.our_events() == []
 
 
-def test_a_deleted_task_is_gone_from_google_too(tabs, google):
+def test_a_deleted_task_is_gone_from_google_too(tabs, google, browser):
     app = plan_and_add(sign_in_with(google, open_app())).switch_page("views/my_calendar.py").run()
     assert "delete them there too" not in all_text(app)
     press(app, "Yes, delete it")
-    assert google.our_events() == []
+    assert google.our_events() == [] and browser["in_google"] == {}
 
 
 def test_a_finished_task_is_gone_from_google_too(tabs, google):
@@ -604,7 +641,7 @@ def test_signing_in_again_does_not_move_the_times_that_are_in_google(tabs, googl
     times = google.our_events()
     browser["google"] = None
     app = sign_in_with(google, open_app("my_calendar"), code="yes again")
-    assert THEY_ARE_THERE in all_text(app)
+    assert THEY_ARE_THERE in all_text(app) and google.our_events() == times
     app.date_input[0].set_value(date(2027, 1, 6)).run()
     app.date_input[0].set_value(date(2027, 1, 5)).run()
     assert google.our_events() == times
@@ -638,11 +675,21 @@ def test_if_the_user_does_not_tick_every_box_there_is_a_message(tabs, google):
     assert "You sign in only once" in captions(app)
 
 
+def test_a_sign_in_that_fails_changes_nothing(tabs, google, browser, monkeypatch):
+    app = plan_a_task(open_app())
+    times = browser["times"]
+    set_clock(monkeypatch, day=6)  # new times would start today
+    sign_in_with(google, app, code="an old code")
+    assert "We can't reach Google Calendar" in all_text(app)
+    assert browser["times"] == times
+
+
 def test_every_code_is_used_only_once(tabs, google):
     app = open_app()
     google.window = {"code": "an old code"}  # a real button also keeps its last code
     app.run()
     assert "We can't reach Google Calendar" in all_text(app)
+    assert google.button["used_code"] == "an old code"  # so the button stops waiting
     app.run()
     assert "We can't reach Google Calendar" not in all_text(app)
 
@@ -656,6 +703,18 @@ def test_if_google_can_not_be_reached_the_user_can_try_again(tabs, google):
     press(app, ADD)
     assert len(google.our_events()) == 3
     assert "We can't reach Google Calendar right now" not in all_text(app)
+
+
+def test_if_we_can_not_see_when_the_user_is_busy_we_say_so(tabs, google):
+    app = sign_in_with(google, open_app())
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 20))
+    google.is_reachable = False
+    google_account.busy_times.clear()  # ten minutes later
+    app.run()
+    assert "We can't read your calendar right now" in captions(app)
+    plan_a_task(app)
+    assert "We can't reach Google Calendar right now" in all_text(app)
+    assert "- Monday, January 4, 17:00 to 18:30" in all_text(app)
 
 
 def test_if_a_deleted_task_stays_in_google_we_say_so(tabs, google):

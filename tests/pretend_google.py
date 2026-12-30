@@ -76,6 +76,8 @@ class PretendGoogle:
             self.events[calendar["id"]] = []
             return answer(calendar)
         if path == "freeBusy":
+            if len(json["items"]) > 50:
+                return answer({"error": {"errors": [{"reason": "tooManyCalendarsRequested"}]}}, 400)
             return answer({"calendars": {
                 item["id"]: {"busy": self.busy(item["id"], json["timeMin"], json["timeMax"])}
                 for item in json["items"]}})

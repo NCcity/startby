@@ -16,9 +16,10 @@ wake it.
 
 | File | Part | What it does |
 |---|---|---|
-| `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI, reads a connected calendar |
+| `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI, reads a calendar through its link |
+| `google_account.py` | Model | The sign-in with Google: reads when the user is busy, and puts the work times in their Google Calendar |
 | `controller.py` | Controller | Adds up and corrects the estimate, counts free hours, finds the start date and the time slots, fills the calendars, checks what users type |
-| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the page `privacy.py`. `common.py` holds the parts they share, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
+| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the page `privacy.py`. `common.py` holds the parts they share, `times.py` the work times of the tasks, `sign_in.py` the button for the sign-in, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
 | `pictures/` | View | The drawings of our clock |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
@@ -46,21 +47,25 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
 3. **The start date.** The user types how many hours a day they have for the task. The expected
    hours divided by these hours, rounded up, give the work days. We count them back from the
    deadline and keep one spare day.
-4. **A connected calendar.** If the user connects a calendar, every day gets its own hours. The app
-   looks at every day until the deadline, from 8:00 to 22:00, and counts the half hours without an
-   event. The half hour before an event and the one after it don't count, because everybody needs
-   a break. It suggests 20% of the average free time a day for this task, and the user can change
-   it. A day with twice as much free time then gets twice as much work. We round down to half
-   hours, and a day with time for less than one hour of work gets none. For the start date we
-   count back from the last work day until the hours are enough.
+4. **A connected calendar.** The user can sign in with Google, or connect a calendar with its
+   private link. Then every day gets its own hours. The app looks at every day until the deadline,
+   from 8:00 to 22:00, and counts the half hours without an event. The half hour before an event
+   and the one after it don't count, because everybody needs a break. It suggests 20% of the
+   average free time a day for this task, and the user can change it. A day with twice as much free
+   time then gets twice as much work. We round down to half hours, and a day with time for less
+   than one hour of work gets none. For the start date we count back from the last work day until
+   the hours are enough.
 5. **The time slots.** The start date is the latest day to start, but it is better to start early.
    So the work begins today, and the user can choose another day until the start date. Every work
    day gets a time slot, as long as the hours of that day. The app looks for the free time that is
    closest to 17:00, between the user's events and their other tasks, with a break of half an hour
    before and after each of them. It splits the hours if no free time is long enough. If the
-   deadline is too close, it looks for more hours a day, up to 12. A link to Google Calendar can
-   hold only one event, so every time slot has its own button. For Apple Calendar one file holds
-   them all.
+   deadline is too close, it looks for more hours a day, up to 12.
+6. **From here to the user's calendar.** After the sign-in with Google, one button puts all the
+   time slots in a new calendar with the name StartBy. If the user then chooses another day,
+   reports their time or deletes the task, they change there too. Without the sign-in, every time
+   slot has its own button, because a link to Google Calendar can hold only one event. For Apple
+   Calendar one file holds them all.
 
 The 20%, the hours of the day, 17:00 and the break are our own choices. In a normal week, 20% gives
 about 2 hours a day. In an
@@ -95,7 +100,7 @@ assignment. The assignment goes to Google's AI, and Google may use it to improve
 app says so below the text field. We make every picture smaller before we send it, and leave out
 what a phone hides in it, such as the place.
 
-There is no login. The user's own browser remembers their courses of this semester, the code of
+Nobody has to sign in. The user's own browser remembers their courses of this semester, the code of
 their tasks and the time slots. So the courses are one tap away, and the screens **Report time** and
 **Calendar** show the user's own tasks. On another phone or computer, a plan code brings the tasks
 there, and the app looks for new time slots. Safari on an iPhone may forget them after a week
@@ -105,7 +110,13 @@ The user can delete a task on the screen **Calendar**. The app only ever adds ro
 the task's row stays in `plans`, and its code goes to the tab `deleted`. To bring a task back,
 delete its row in that tab. A deleted task never has a report, so it doesn't change the results.
 
-To connect a calendar, the user pastes its private link, which Google Calendar and Apple Calendar
+To connect a calendar, the user can sign in with Google. They allow StartBy to see when they are
+busy, and to make a calendar of its own. The app can't see what their events are about, and it can't
+change their other calendars. Google then gives us a permission, called a refresh token. It stays in
+the user's own browser, so they sign in only once on every phone or computer, and it works only
+together with the secret of our app. Safari on an iPhone may forget it after a week without a visit.
+
+The other way is to paste the private link of a calendar, which Google Calendar and Apple Calendar
 offer in their settings. Whoever has this link can see the whole calendar, so it stays in the
 user's own browser. The app uses it to read when the events start and end. It never writes the link
 or the events in our sheet or in its log.
@@ -268,3 +279,28 @@ After that, every change we push to `main` reaches the live app by itself.
 To restart the app, open it while you are signed in to Streamlit. Click **Manage app** in the
 bottom corner, then the three dots, then **Reboot app**. Nothing is lost, because the entries are
 stored in the Google Sheet and not in the app.
+
+## Add the sign-in with Google
+
+This part is optional. Without it, the app has no button for the sign-in, and everything else works.
+It is free. Do it after the app is online, because Google only accepts the address of the live app.
+
+1. Open <https://console.cloud.google.com/apis/library/calendar-json.googleapis.com>, check that
+   `StartBy` is selected at the top, and click **Enable**.
+2. Open <https://console.cloud.google.com/auth/overview> and click **Get started**. Name the app
+   `StartBy`, choose **External**, and enter your email address where Google asks for one.
+3. Open **Branding**. The home page is the address of our app. The privacy policy and the terms of
+   service are both on its page `/privacy`. Under **Authorized domains**, add
+   `startby-app.streamlit.app`.
+4. Open **Data access**, click **Add or remove scopes**, and add the three addresses in
+   `GOOGLE_SCOPES` in `config.py`.
+5. Open **Audience** and click **Publish app**. Before that, only test users can sign in, and only
+   for seven days.
+6. Open **Clients**, click **Create client** and choose **Web application**. Add
+   `https://startby-app.streamlit.app` under **Authorized JavaScript origins** and also under
+   **Authorized redirect URIs**, without a `/` at the end.
+7. Add the client ID and the client secret to the end of the app's Secrets box, as in
+   `.streamlit/secrets.toml.example`. Keep the secret to yourself, like the keys.
+
+Google may say that the app needs a verification. That is only for showing our name and logo in its
+window. Without it, the window shows the address of the app, and the sign-in works.

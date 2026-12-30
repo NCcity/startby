@@ -48,6 +48,11 @@ def test_some_apps_have_to_say_postmessage(google):
     assert google_account.sign_in("yes") == "a-permission"
 
 
+def test_the_button_may_send_the_same_code_twice(google):
+    google_account.sign_in("yes")  # Google itself accepts it only once
+    assert google_account.sign_in("yes") == "a-permission"
+
+
 def test_a_code_that_does_not_work_gets_a_message(google):
     with pytest.raises(model.CalendarError, match="try again"):
         google_account.sign_in("an old code")
@@ -85,7 +90,9 @@ def test_we_ask_for_an_access_token_only_once(google, permission):
 # ---------- When the user is busy ----------
 
 def test_the_busy_times_are_in_israel_time(permission):
-    assert google_account.busy_times(permission) == [(israel(4, 12), israel(4, 19))]
+    [(start, end)] = google_account.busy_times(permission)
+    assert start.isoformat() == "2027-01-04T12:00:00+02:00"
+    assert end.isoformat() == "2027-01-04T19:00:00+02:00"
 
 
 def test_we_look_at_the_calendars_with_a_tick(google, permission):
@@ -95,6 +102,13 @@ def test_we_look_at_the_calendars_with_a_tick(google, permission):
     google.events["a friend"] = [make_event("2027-01-05T08:00:00Z", "2027-01-05T10:00:00Z")]
     shift, lecture = google_account.busy_times(permission)
     assert lecture[0] == datetime(2027, 4, 12, 11, tzinfo=ZoneInfo("Asia/Jerusalem"))  # summer time
+
+
+def test_a_user_may_have_very_many_calendars(google, permission):
+    for number in range(60):  # Google answers about 50 of them at once
+        google.calendars.append({"id": f"c{number}", "accessRole": "reader", "selected": True})
+        google.events[f"c{number}"] = []
+    assert google_account.busy_times(permission) == [(israel(4, 12), israel(4, 19))]
 
 
 # ---------- Our own calendar ----------
@@ -107,6 +121,7 @@ def test_the_work_times_go_into_a_new_calendar(google, permission):
     assert (event["summary"], event["description"]) == ("Essay", "Some notes")
     assert event["start"] == {"dateTime": "2027-01-05T17:00:00+02:00"}
     assert event["end"] == {"dateTime": "2027-01-05T18:30:00+02:00"}
+    assert event["reminders"]["overrides"] == [{"method": "popup", "minutes": 10}]
     assert google.our_events() == ["2027-01-05T17:00", "2027-01-06T17:00"]
     assert len(google.events["me@example.com"]) == 1  # we never change the user's own events
 
@@ -132,6 +147,13 @@ def test_we_make_only_one_calendar_even_if_it_gets_another_name(google, permissi
     google.calendars[-1]["summary"] = "Homework"
     add_task(permission, "BBBBB", (israel(6, 17), israel(6, 18)))
     assert google.requests.count("POST calendars") == 1
+
+
+def test_the_calendar_startby_of_a_friend_is_not_ours(google, permission):
+    google.calendars.append({"id": "a friend", "accessRole": "reader", "summary": "StartBy",
+                             "description": config.APP_ADDRESS})
+    add_task(permission, "AAAAA", (israel(5, 17), israel(5, 18)))
+    assert google.our_events() == ["2027-01-05T17:00"]
 
 
 def test_the_new_times_count_as_busy_at_once(permission):
