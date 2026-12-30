@@ -88,6 +88,17 @@ WORK_STARTS = 17  # the best hour to start working. We look for free time that i
 SLOTS_SHOWN = 10  # we show at most this many time slots of a task
 CALENDAR_CACHE_SECONDS = 600  # how long we remember a calendar before we read it again
 
+# The sign-in with Google. A user who signs in lets us do these three things.
+GOOGLE_SCOPES = [
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly",  # see which calendars there are
+    "https://www.googleapis.com/auth/calendar.freebusy",  # see when the user is busy, and not why
+    "https://www.googleapis.com/auth/calendar.app.created"]  # make a calendar, and change only this one
+GOOGLE_CALENDAR = "StartBy"  # the name of the calendar that we make
+REMINDER_MINUTES = 10  # Google reminds the user this long before the work starts
+ACCESS_SECONDS = 3000  # after this time we get a new access token. Each one works for an hour
+BUSY_DAYS = 30  # for how many days we ask Google at once when the user is busy
+MAX_CALENDARS = 50  # Google answers for at most this many calendars at once
+
 # Calculations
 ROUNDING_DIGITS = 6  # hides tiny computer errors, such as 5.000000000000001 instead of 5
 

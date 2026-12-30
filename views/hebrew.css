@@ -40,10 +40,11 @@
     text-align: right;
 }
 
-/* A list with numbers, and the numbers on its right side */
+/* A list, and its numbers or dots on the right side */
 .stMarkdown li {
     margin: 0.2em 1.15em 0.2em 0;
     padding: 0 0.3em 0 0;
+    text-align: start;
 }
 
 /* The button that copies the plan code, away from the start of the code */

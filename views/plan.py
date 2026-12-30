@@ -7,7 +7,7 @@ import streamlit as st
 import config
 import controller
 import model
-from views import common, memory
+from views import common, memory, sign_in, times
 from views.common import count, say
 
 state = st.session_state
@@ -33,7 +33,7 @@ def save():
 
     try:
         common.add_estimate(plan, "plan")
-        plan["free_hours"] = common.free_hours_until(plan["deadline"])
+        plan["free_hours"] = times.free_hours_until(plan["deadline"])
         plan.update(controller.recommend(
             plan["estimated_hours"], plan["factor_used"], plan["deadline"], plan["hours_per_day"],
             today, plan["free_hours"]))
@@ -59,19 +59,23 @@ def new_assignment():
 def connect(link):
     """Try the link of a calendar. If it works, remember it and fill in the free hours."""
     try:
-        with st.spinner(say(common.SEARCHING)):
+        with st.spinner(say(times.SEARCHING)):
             model.busy_times(link)
     except model.CalendarError as error:
         st.error(say(str(error)))
     else:
-        links = {*common.my_links(), link}  # a set has nothing twice
+        links = {*times.my_links(), link}  # a set has nothing twice
         memory.remember("calendar_links", list(links))
-        state.filled_hours = state.plan_hours_per_day  # so we may replace this number
+        times.replace_free_hours()
         st.rerun()
 
 
 def disconnect():
+    """Forget the links of the calendars, and end the sign-in with Google."""
     memory.remember("calendar_links", [])
+    if sign_in.permission():
+        sign_in.sign_out()
+        memory.remember("in_google", {})
 
 
 # ---------- The form ----------
@@ -111,14 +115,15 @@ def fill_in_free_hours():
     The answer is a note for the user, or None if there is nothing to say.
     """
     is_our_number = state.get("plan_hours_per_day") in (None, state.get("filled_hours"))
-    if not common.my_links() or not is_our_number:
+    if not times.is_connected() or not is_our_number:
         return None
     if state.plan_deadline is None:
         return say("Choose the deadline, and we fill this in from your calendar.")
 
-    free_hours = common.free_hours_until(state.plan_deadline)
+    free_hours = times.free_hours_until(state.plan_deadline)
     if free_hours is None:
-        return say(model.NO_CALENDAR)
+        return say("We can't read your calendar right now. Connect it again, or type the hours "
+                   "yourself.")
     state.filled_hours = controller.hours_for_one_task(free_hours)
     state.plan_hours_per_day = state.filled_hours
     return about_free_hours(free_hours)
@@ -144,25 +149,26 @@ def ask_free_hours(problems):
     with st.container():  # one part of the page, so the list below stays open when it changes
         note = fill_in_free_hours()
         question = "How many free hours a day do you have for it?"
-        if common.my_links():
+        if times.is_connected():
             question = "How many hours a day do you have for it, on average?"
         common.ask_hours(question, key="plan_hours_per_day")
         if note:
             st.caption(note)
         common.show_problem(problems, "hours_per_day")
 
-    title = say("Fill it in from my calendar")
-    if common.my_links():
-        title = say("Connected calendars: {number}", number=len(common.my_links()))
-    with st.expander(title, icon="📅"):
+    title = "Your calendar is connected" if times.is_connected() else "Fill it in from my calendar"
+    with st.expander(say(title), icon="📅", key="connect_calendar"):
         connect_calendar()
 
 
 def connect_calendar():
-    """How to find the link of a calendar, and a field for it."""
-    calendar_count = len(common.my_links())
-    if calendar_count > 0:
+    """The sign-in with Google, and below it a field for the link of a calendar."""
+    if times.is_connected():
         st.button(say("Disconnect"), on_click=disconnect)
+    if sign_in.is_possible() and sign_in.permission() is None:
+        sign_in.show_problem()
+        times.ask_to_sign_in()
+    st.write(say("**Without a sign-in:** connect a calendar with its link."))
 
     google, apple = st.tabs(["Google Calendar", "Apple Calendar"])
     google.markdown(say(
@@ -178,7 +184,7 @@ def connect_calendar():
         "3. Tap **Share Link**, and then **Copy**."))
     with st.form("connect", border=False):
         # Every calendar gets its own field, so the field is empty again after connecting
-        link = st.text_input(say("Paste the link here"), key=f"calendar_link_{calendar_count}")
+        link = st.text_input(say("Paste the link here"), key=f"calendar_link_{len(times.my_links())}")
         if st.form_submit_button(say("Connect"), width="stretch"):
             connect(link.strip())
     st.caption(say("Whoever has this link can see your calendar, so don't share it. This phone or "
@@ -300,20 +306,21 @@ def steps_of(question):
 
 
 def show_times(plan):
-    """When the user can work on the task, with buttons for their own calendar."""
+    """When the user can work on the task, and how to put these times in their own calendar."""
     st.subheader(say("When to work"))
-    plan["slots"] = common.slots_of(plan)
-    common.ask_first_day(plan)
-    if plan["free_hours"] is None:
+    plan["slots"] = times.slots_of(plan)
+    times.ask_first_day(plan)
+    if times.my_events() is None:
         st.write(say("We don't know when you are busy, so we suggest times around {hour}:00. "
-                     "Connect your calendar in the form, and we look for free time in it.",
+                     "Connect your calendar, and we look for free time in it.",
                      hour=config.WORK_STARTS))
     else:
         st.write(say("These times are free in your calendar, with a break of at least {minutes} "
                      "minutes before and after everything else. They are as close to {hour}:00 as "
                      "possible.", minutes=config.BREAK_MINUTES, hour=config.WORK_STARTS))
-    common.warn_if_it_does_not_fit(plan)
-    common.slot_buttons(plan)
+    times.warn_if_it_does_not_fit(plan)
+    times.google_part([plan])
+    times.show_slots(plan)
 
 
 def show_report_later(plan):

@@ -25,8 +25,8 @@ def forget_old_files():
     files = [*FOLDER.glob("*.py"), *FOLDER.glob("views/*.py")]
     last_change = max(file.stat().st_mtime for file in files)
     if last_change > config.LOADED_AT:
-        for name in ["config", "controller", "model", "views", "views.common", "views.hebrew",
-                     "views.memory"]:
+        for name in ["config", "controller", "google_account", "model", "views", "views.common",
+                     "views.hebrew", "views.memory", "views.sign_in", "views.times"]:
             sys.modules.pop(name, None)
 
 
@@ -46,6 +46,7 @@ state.setdefault("test_mode", False)
 state.setdefault("hebrew", False)
 
 memory.load()
+memory.save("start")
 
 
 def change_language():
@@ -85,4 +86,4 @@ if state.test_mode:
 
 current_page.run()
 st.page_link(privacy, query_params=common.address())
-memory.save()
+memory.save("end")

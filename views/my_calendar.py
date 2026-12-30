@@ -7,7 +7,7 @@ import streamlit as st
 import config
 import controller
 import model
-from views import common
+from views import common, sign_in, times
 from views.common import number, say
 
 state = st.session_state
@@ -56,11 +56,11 @@ def show_task(task, today):
             st.write(say("The deadline has passed. If you finished, please report your time."))
         st.write(say("Deadline: {date}. Plan code: {code}",
                      date=common.long_date(task["deadline"]), code=task["plan_code"]))
-        common.warn_if_it_does_not_fit(task)
+        times.warn_if_it_does_not_fit(task)
         if task["slots"]:
             with st.expander(say("When to work"), icon="📅"):
-                common.ask_first_day(task)
-                common.slot_buttons(task)
+                times.ask_first_day(task)
+                times.show_slots(task)
         with st.container(horizontal=True, vertical_alignment="center"):
             st.page_link("views/report.py", label=say("Report time"), icon="⏱️",
                          query_params=common.address(code=task["plan_code"]))
@@ -70,15 +70,17 @@ def show_task(task, today):
 def delete_button(plan_code):
     """A button that asks once more, and then deletes the task."""
     with st.popover(say("Delete"), icon="🗑️"):
-        st.write(say("Delete this task? You can't get it back. If you added its times to Google "
-                     "Calendar or Apple Calendar, delete them there too."))
+        st.write(say("Delete this task? You can't get it back."))
+        if plan_code not in times.times_in_google():
+            st.write(say("If you added its times to Google Calendar or Apple Calendar, delete them "
+                         "there too."))
         if st.button(say("Yes, delete it"), key=f"delete_{plan_code}", width="stretch"):
             try:
                 model.delete_plan(plan_code)
             except model.SheetError as error:
                 st.error(say(str(error)))
             else:
-                common.forget_task(plan_code)
+                times.forget_task(plan_code)
                 st.rerun()
 
 
@@ -92,14 +94,16 @@ except model.SheetError as error:
     st.stop()
 
 common.banner("calendar", say("Your calendar"))
-tasks = common.my_tasks(plans, reports)
+tasks = times.my_tasks(plans, reports)
 if tasks:
     today = model.current_time().date()
     with common.card("weeks"):
         show_weeks(controller.calendar_weeks(tasks, today), today)
+        times.google_part(tasks)
     for task in tasks:
         show_task(task, today)
 else:
+    sign_in.show_problem()
     with common.card("empty"):
         st.write(say("There are no open tasks here. When you plan a task, its work days and its "
                      "deadline appear in this calendar."))

@@ -30,8 +30,9 @@ TEXTS = {
         "We use this only to find free time and to add your work times. The list of your calendars "
         "contains your email address, but we don't save the list or anything else from your "
         "calendars. We don't give it to anybody, and we don't use it for ads or to train an AI. "
-        "To end it, press **Disconnect** in StartBy, or remove StartBy in your "
-        "[Google account](https://myaccount.google.com/connections).",
+        "To end it, press **Disconnect** on the screen **Plan a task**, or remove StartBy in your "
+        "[Google account](https://myaccount.google.com/connections). The calendar StartBy stays in "
+        "your Google Calendar until you delete it there.",
     "Terms of use":
         "StartBy is a free student project. Its times are only estimates, so check your deadlines "
         "yourself. We can't promise that the app always works or that it keeps your tasks.",

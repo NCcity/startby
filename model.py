@@ -1,9 +1,9 @@
 """MODEL: the data of StartBy.
 
 Reads and adds rows in a private Google Sheet with four tabs, reads the list of
-courses, asks Google's AI about an assignment, and reads the user's own calendar.
-This is the only file that talks to Google and Apple. It does not calculate
-recommendations.
+courses, asks Google's AI about an assignment, and reads a calendar through its link.
+Only this file and google_account.py talk to Google and Apple. They do not
+calculate recommendations.
 """
 
 import base64

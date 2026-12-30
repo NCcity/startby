@@ -42,11 +42,15 @@ def load():
                 state.memory_is_loaded = True
 
 
-def save():
-    """Give the browser the news of this visit. app.py does this at the end of every run."""
-    with st.container(key="memory_save"):
+def save(moment):
+    """Give the browser the news of this visit. The moment is start or end.
+
+    app.py does this twice in every run: at the end, and at the start, because what comes after
+    it can take a while. So nothing gets lost if the user closes the app in the meantime.
+    """
+    with st.container(key=f"memory_{moment}"):
         if state.news:
-            browser(key="save", data={"name": place(), "news": state.news})
+            browser(key=moment, data={"name": place(), "news": state.news})
 
 
 def recall(name):

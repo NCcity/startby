@@ -8,7 +8,7 @@ import streamlit as st
 
 import controller
 import model
-from views import common
+from views import common, sign_in, times
 from views.common import say
 
 state = st.session_state
@@ -30,7 +30,7 @@ def save_my_task(report):
     plan = plans.set_index("plan_code").loc[report["plan_code"]]
     remember_result(plan["estimated_hours"], report["actual_hours"])
     model.save_report(report)
-    common.forget_task(report["plan_code"])
+    times.forget_task(report["plan_code"])
 
 
 def save_past_task(report):
@@ -178,6 +178,7 @@ if "report_result" in state:
     common.banner("saved", say("Saved, thank you"))
     if state.pop("party", False):
         st.balloons()
+    sign_in.show_problem()
     with common.card("result"):
         show_result(state.report_result)
     st.button(say("Report another task"), type="primary", width="stretch", size="large",
