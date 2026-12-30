@@ -78,6 +78,12 @@ def test_rows_are_marked_with_their_source(tabs, test_mode, source):
     assert tabs["plans"].rows[0][-1] == source
 
 
+@pytest.mark.parametrize("test_mode, ending", [(False, ""), (True, "test=1")])
+def test_the_links_between_the_screens_keep_test_mode(tabs, test_mode, ending):
+    links = open_app(test_mode).get("page_link")
+    assert [link.proto.query_string for link in links] == [ending] * 3
+
+
 def test_reporting_with_a_plan_code(tabs):
     code = model.save_plan("T1", 4, 1.0, 4.0)
     app = open_report_screen()

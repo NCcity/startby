@@ -9,13 +9,12 @@ import streamlit as st
 
 st.set_page_config(page_title="StartBy", layout="centered")
 
-# Test mode is on when the link ends with ?test=1. We remember it, and put it back
-# in the link, so it stays on when the user moves to another screen.
+# Test mode is on when the link ends with ?test=1. We remember it, and add the same ending
+# to the links between the screens. So it stays on when the user moves or reloads the page.
 if st.query_params.get("test") == "1":
     st.session_state.test_mode = True
 st.session_state.setdefault("test_mode", False)
-if st.session_state.test_mode:
-    st.query_params["test"] = "1"
+link_ending = {"test": "1"} if st.session_state.test_mode else None
 
 pages = [
     st.Page("views/plan.py", title="Plan a task", default=True),
@@ -28,7 +27,7 @@ st.html("<style>.stMainBlockContainer {padding-top: 3rem}</style>")  # less empt
 st.markdown("#### :primary[StartBy]")
 with st.container(horizontal=True):
     for page in pages:
-        st.page_link(page)
+        st.page_link(page, query_params=link_ending)
 
 if st.session_state.test_mode:
     st.badge("Test mode", color="gray")
