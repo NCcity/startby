@@ -111,3 +111,4 @@ except KeyError as error:
     start_again(error)
 st.page_link(privacy, query_params=common.address())
 memory.save("end")
+state.saving = None  # we only get here if nothing is left to save

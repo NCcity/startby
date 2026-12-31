@@ -15,5 +15,9 @@ headingFont = "Fredoka:https://fonts.googleapis.com/css2?family=Fredoka:wght@500
 [client]
 toolbarMode = "minimal"
 
+[server]
+# A phone loses the connection while its user takes pictures. So we keep everything for 10 minutes
+disconnectedSessionTTL = 600
+
 [browser]
 gatherUsageStats = false

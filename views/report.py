@@ -105,7 +105,7 @@ def show_my_tasks():
     if tasks:
         with common.card("form"):
             choose_task(tasks)
-            ask_about_time("One moment...")
+            ask_about_time("report", "One moment...")
     else:
         with common.card("empty"):
             st.write(say("You have no open tasks here. Plan a task first. When you finish it, come "
@@ -138,10 +138,10 @@ def show_past_task():
         common.ask_hours("Before you started, how many hours did you think it would take?",
                          key="report_own_hours")
         common.show_problem(problems, "own_hours")
-        ask_about_time(common.READING)
+        ask_about_time("past", common.READING)
 
 
-def ask_about_time(waiting):
+def ask_about_time(form, waiting):
     """The end of both forms: how long it took, and the button. waiting is the text meanwhile."""
     problems = state.get("report_problems", {})
     common.ask_hours("How many hours did it really take?", key="report_actual")
@@ -150,7 +150,7 @@ def ask_about_time(waiting):
     st.pills(say("Did you submit it on time?"), list(answers), format_func=answers.get,
              key="report_on_time", size="large")
     common.show_problem(problems, "on_time")
-    common.save_button("Save", waiting, save)
+    common.save_button(form, "Save", waiting, save)
 
     if state.get("report_error"):
         common.show_error(state.report_error)

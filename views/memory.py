@@ -5,20 +5,40 @@ and the links of their calendars. The user's own browser keeps it from visit to 
 it goes to our Google Sheet.
 """
 
-import json
+import random
 
 import streamlit as st
 
 state = st.session_state
 
 # A small part of the page that shows nothing. If Python gives it news, the browser keeps them
-# with what it already has. If not, it tells Python what the browser kept the last time.
+# with what it already has. If not, it tells Python what the browser keeps.
 SCRIPT = """
+let visit;  // the number of the visit that knows it already
+let known;  // what this tab read or wrote the last time
+let tell = () => {};
+
+// StartBy may have remembered something new in another tab, so we look when the user comes back
+document.addEventListener("visibilitychange", () => tell());
+window.addEventListener("focus", () => tell());
+
 export default function({ data, setStateValue }) {
-    const kept = localStorage.getItem(data.name) ?? "{}";
-    if (data.news)
-        localStorage.setItem(data.name, JSON.stringify({ ...JSON.parse(kept), ...data.news }));
-    else setStateValue("kept", kept);
+    const read = () => {
+        try { return localStorage.getItem(data.name) ?? "{}"; }
+        catch { return "{}"; }  // this user does not let their browser keep anything
+    };
+    if (data.news) {
+        known = JSON.stringify({ ...JSON.parse(read()), ...data.news });
+        try { localStorage.setItem(data.name, known); } catch {}
+        return;
+    }
+    tell = () => {
+        if (visit === data.visit && known === read()) return;
+        visit = data.visit;
+        known = read();
+        setStateValue("answer", { visit, memory: JSON.parse(known) });
+    };
+    tell();
 }
 """
 browser = st.components.v2.component("memory", js=SCRIPT)
@@ -30,16 +50,24 @@ def place():
 
 
 def load():
-    """Get what the browser kept the last time. app.py does this at the start of every run."""
+    """Get what the browser keeps. app.py does this at the start of every run."""
     state.setdefault("memory", {})
     state.setdefault("news", {})  # what changed during this visit
     state.setdefault("memory_is_loaded", False)
+    state.setdefault("visit", random.randrange(10**9))  # a number, to know this visit again
     with st.container(key="memory_load"):
-        if not state.memory_is_loaded:
-            answer = browser(key="load", data={"name": place()}, on_kept_change=lambda: None)
-            if answer.kept is not None:
-                state.memory = {**json.loads(answer.kept), **state.memory}
-                state.memory_is_loaded = True
+        answer = browser(key="load", data={"name": place(), "visit": state.visit},
+                         on_answer_change=lambda: None).answer
+
+    # After a long break, the page is still open but the visit is new. Then the browser first
+    # repeats its last answer to the old visit, and we wait for the next one.
+    if answer is None or answer["visit"] != state.visit or answer == state.get("last_answer"):
+        return
+    if state.memory_is_loaded:
+        state.news = {}  # another tab changed something after us, so our own news are old
+    state.memory = {**answer["memory"], **state.news}
+    state.memory_is_loaded = True
+    state.last_answer = answer
 
 
 def save(moment):

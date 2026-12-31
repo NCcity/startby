@@ -141,6 +141,11 @@ def slots_of(task):
 
 def my_tasks(plans, reports):
     """The user's open tasks, each with its time slots."""
+    # Maybe the user finished or deleted some on another phone or computer
+    closed = {*reports["plan_code"], *model.deleted_plans()}
+    for plan_code in closed & {*my_times(), *tasks_in_google()}:
+        forget_task(plan_code)
+
     tasks = controller.open_tasks(common.my_calendars(), plans, reports)
     for task in tasks:
         task["slots"] = slots_of(task)
@@ -149,14 +154,13 @@ def my_tasks(plans, reports):
 
 def forget_task(plan_code):
     """The user finished or deleted a task. So its time is free again, and no screen shows it."""
-    memory.remember("times", without(plan_code, my_times()))
+    if plan_code in tasks_in_google() and not sign_in.send_events(plan_code, []):
+        state.google_problem = ("We can't reach Google Calendar right now. This task is still "
+                                "there, so please delete it yourself.")
+    for name in ["in_google", "times", "first_days", "first_times"]:
+        memory.remember(name, without(plan_code, memory.recall(name) or {}))
     if state.get("plan_result", {}).get("plan_code") == plan_code:
         del state.plan_result
-    if plan_code in tasks_in_google():
-        memory.remember("in_google", without(plan_code, tasks_in_google()))
-        if not sign_in.send_events(plan_code, []):
-            state.google_problem = ("We can't reach Google Calendar right now. This task is still "
-                                    "there, so please delete it yourself.")
 
 
 def without(plan_code, tasks):
@@ -215,7 +219,7 @@ def ask_first_time(task):
     key = f"first_time_{task['plan_code']}"
     state[key] = first
     st.pills(say("At what time?"), choice, format_func=lambda slot: f"{slot[0]:%H:%M}", key=key,
-             required=True, on_change=lambda: change_first_time(task, first), size="large")
+             required=True, on_change=lambda: change_first_time(task, choice), size="large")
     hours = common.count(controller.slot_hours([first]), "hour")
     note = say("You work for {hours}.", hours=hours)
     if my_events() is not None:
@@ -223,11 +227,15 @@ def ask_first_time(task):
     st.caption(note)
 
 
-def change_first_time(task, old_slot):
-    """Runs when the user chooses another time on the first day."""
+def change_first_time(task, choice):
+    """Runs when the user chooses another time on the first day.
+
+    The choice also has the time from before, so we take out whichever of them we have now. After
+    two quick taps, that is already the time of the first tap.
+    """
     plan_code = task["plan_code"]
     new_slot = state[f"first_time_{plan_code}"]
-    other_slots = [slot for slot in my_slots()[plan_code] if slot != old_slot]
+    other_slots = [slot for slot in my_slots()[plan_code] if slot not in choice]
     remember_slots(plan_code, sorted([*other_slots, new_slot]))
     # If we look for new time slots later, such as after the sign-in, we start from here again
     start = new_slot[0]
@@ -288,10 +296,13 @@ def put_in_google(task):
     user can try again.
     """
     plan_code = task["plan_code"]
-    in_google = without(plan_code, tasks_in_google())
+    others = without(plan_code, tasks_in_google())
+    # Another click can stop us in the middle. Then the next run sees this mark, and does it again
+    is_there = tasks_in_google().get(plan_code, [])
+    memory.remember("in_google", {**others, plan_code: [*is_there, "changing"]})
     if sign_in.send_events(plan_code, events_of(task), notes_of(task)):
-        in_google[plan_code] = should_be_in_google(task)
-    memory.remember("in_google", in_google)
+        others[plan_code] = should_be_in_google(task)
+    memory.remember("in_google", others)
 
 
 def update_google(tasks):

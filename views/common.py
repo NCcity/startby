@@ -212,15 +212,22 @@ def ask_hours(question, key):
     st.number_input(say(question), value=None, step=0.5, format="%g", key=key)
 
 
-def save_button(label, waiting, save):
-    """The main button of a screen. It runs the function save, and then draws the screen again."""
+def save_button(form, label, waiting, save):
+    """The main button of a form. It runs the function save, and then draws the screen again.
+
+    When a phone loses the connection, Streamlit stops in the middle. So we remember that we are
+    saving this form, and go on when the phone is back. app.py forgets it if the user leaves.
+    """
     above = st.empty()
     if st.button(say(label), type="primary", width="stretch", size="large"):
+        state.saving = form
+    if state.get("saving") == form:
         with above.container(key="waiting"):
             st.image(PICTURES / "reading.svg", width=130)
             scroll_to(".st-key-waiting")
             with st.spinner(say(waiting)):
                 save()
+        state.saving = None
         st.rerun()
 
 
@@ -241,7 +248,9 @@ def show_error(error):
 
 def assignment_from_form(key):
     """The files and the text that the user gave us."""
-    return {"files": state[f"{key}_files"], "text": state[f"{key}_text"].strip()}
+    # If the user was away for a long time, Streamlit has deleted the files. Then they have no name
+    files = [file for file in state[f"{key}_files"] if hasattr(file, "name")]
+    return {"files": files, "text": state[f"{key}_text"].strip()}
 
 
 def task_from_form(key):

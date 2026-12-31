@@ -3,7 +3,7 @@
 Run them from the main folder with:  python -m pytest
 """
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
@@ -373,6 +373,13 @@ def test_a_calendar_shows_only_its_own_tasks_by_deadline():
     somebody_else = make_calendar_plan("CCCCC", calendar_code="CCCCC")
     tasks = make_calendar(late, early, somebody_else)
     assert [task["plan_code"] for task in tasks] == ["BBBBB", "AAAAA"]
+
+
+@pytest.mark.parametrize("field", ["created_at", "expected_hours", "deadline", "hours_per_day",
+                                   "start_by"])
+def test_a_plan_that_somebody_broke_by_hand_is_not_in_the_calendar(field):
+    tasks = make_calendar(make_calendar_plan("AAAAA"), make_calendar_plan("BBBBB", **{field: None}))
+    assert [task["plan_code"] for task in tasks] == ["AAAAA"]
 
 
 def test_every_plan_code_opens_its_calendar():

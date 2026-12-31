@@ -7,8 +7,10 @@ import base64
 import io
 import json
 from datetime import date, datetime
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
+import gspread
 import pandas as pd
 import pytest
 import requests
@@ -19,7 +21,7 @@ import controller
 import model
 from model import find_deadline, read_assignment  # the real ones, before conftest.py replaces them
 from pretend_ai import make_question
-from pretend_sheet import BrokenTab, PretendTab, use_tabs
+from pretend_sheet import BrokenTab, PretendSheet, PretendTab, use_tabs
 
 JAN_4 = datetime(2027, 1, 4, 10, 30, tzinfo=ZoneInfo("Asia/Jerusalem"))
 
@@ -27,8 +29,10 @@ JAN_4 = datetime(2027, 1, 4, 10, 30, tzinfo=ZoneInfo("Asia/Jerusalem"))
 def save_example_plan(**changes):
     plan = {"created_at": JAN_4, "course_id": "E52", "type_id": "T1", "estimated_hours": 4,
             "factor_used": 1.4, "expected_hours": 5.6, "deadline": date(2027, 1, 10),
-            "hours_per_day": 1.5, "start_by": date(2027, 1, 6), "is_retro": False, "source": "web"}
-    return model.save_plan({**plan, **changes})
+            "hours_per_day": 1.5, "start_by": date(2027, 1, 6), "is_retro": False, "source": "web",
+            "plan_code": model.new_plan_code()}
+    model.save_plan({**plan, **changes})
+    return plan["plan_code"]
 
 
 # ---------- Reading and saving ----------
@@ -129,8 +133,59 @@ def test_rows_broken_by_hand_are_skipped(tabs):
     save_example_plan()
     for bad_hours in ["", "four", 0, -2, 1000]:
         tabs["plans"].append_row(["BADDD", "", "E52", "T1", bad_hours] + [""] * 9)
-    model.load_plans.clear()
+    model.read_tables.clear()
     assert len(model.load_plans()) == 1
+
+
+def test_a_date_that_somebody_changed_by_hand_does_not_break_the_others(tabs):
+    save_example_plan()
+    save_example_plan()
+    first = tabs["plans"].rows[0]
+    columns = model.TABLES["plans"]
+    first[columns.index("deadline")] = first[columns.index("created_at")] = "10/1/2027"
+    plans = model.load_plans()
+    assert list(plans["deadline"].isna()) == list(plans["created_at"].isna()) == [True, False]
+    assert plans.iloc[1]["deadline"] == date(2027, 1, 10)
+    assert plans.iloc[1]["created_at"] == JAN_4
+
+
+def test_we_read_the_whole_sheet_at_once_and_again_only_after_a_new_row(tabs, monkeypatch):
+    requests_sent = []
+    read = PretendSheet.values_batch_get
+
+    def values_batch_get(sheet, names, options):
+        requests_sent.append(names)
+        return read(sheet, names, options)
+
+    monkeypatch.setattr(PretendSheet, "values_batch_get", values_batch_get)
+    for _ in range(3):
+        model.load_task_types(), model.load_plans(), model.load_reports()
+    assert len(requests_sent) == 1
+    model.append_row("reports", {"plan_code": "AB2CD", "actual_hours": 3})
+    assert list(model.load_reports()["plan_code"]) == ["AB2CD"]
+    assert len(requests_sent) == 2
+
+
+@pytest.mark.parametrize("error, tries", [(429, 3), (403, 1)])
+def test_if_google_gets_too_many_requests_we_wait_and_try_again(monkeypatch, error, tries):
+    pauses, answers = [], iter([error, error, "the rows"])
+
+    def request(*args):
+        answer = next(answers)
+        if answer == error:
+            raise gspread.exceptions.APIError(SimpleNamespace(json=lambda: {
+                "error": {"code": error, "message": "No", "status": "NO"}}))
+        return answer
+
+    monkeypatch.setattr(gspread.HTTPClient, "request", request)
+    monkeypatch.setattr(model.time, "sleep", pauses.append)
+    client = model.PatientClient(auth=None, session=SimpleNamespace())
+    if error == 429:
+        assert client.request("get", "the address") == "the rows"
+    else:  # another problem, so waiting does not help
+        with pytest.raises(gspread.exceptions.APIError):
+            client.request("get", "the address")
+    assert pauses == config.SHEET_PAUSES[:tries - 1]
 
 
 def test_an_older_sheet_gets_the_new_headings():
@@ -149,10 +204,10 @@ def test_a_friendly_error_when_the_sheet_is_unreachable(monkeypatch):
 
 
 def test_a_failed_save_is_an_error_too(tabs):
+    code = model.new_plan_code()
     tabs["plans"] = BrokenTab()
-    model.load_plans.clear()
     with pytest.raises(model.SheetError):
-        save_example_plan()
+        model.save_plan({"plan_code": code})
 
 
 def test_no_notebook_file_is_fine(monkeypatch):
@@ -181,14 +236,15 @@ class PretendAnswer:
         return self.content
 
 
-def answer_with(text):
-    """What Google sends back if the AI writes this text."""
-    return PretendAnswer({"candidates": [{"content": {"parts": [{"text": text}]}}]})
+def answer_with(*texts):
+    """What Google sends back if the AI writes this text, or a long text in many parts."""
+    parts = [{"text": text} for text in texts]
+    return PretendAnswer({"candidates": [{"content": {"parts": parts}}]})
 
 
-def refusal(message):
+def refusal(message, code=503):
     """What Google sends back if it does not let the AI answer."""
-    return PretendAnswer({"error": {"code": 503, "message": message}})
+    return PretendAnswer({"error": {"code": code, "message": message}})
 
 
 @pytest.fixture(autouse=True)
@@ -238,6 +294,11 @@ def test_the_ai_describes_every_question(monkeypatch):
     assert questions == [QUESTION]
 
 
+def test_a_long_answer_can_come_in_parts(monkeypatch):
+    parts = GOOD_ANSWER[:20], GOOD_ANSWER[20:]
+    assert ask(monkeypatch, lambda *args, **options: answer_with(*parts)) == [QUESTION]
+
+
 def test_we_ask_the_ai_for_every_field():
     question = model.AI_ANSWER["properties"]["questions"]["items"]
     assert set(question["required"]) == set(make_question())
@@ -265,6 +326,13 @@ def test_a_picture_becomes_upright_and_small_and_loses_its_hidden_notes():
     assert dict(picture.getexif()) == {}
 
 
+def test_a_picture_without_a_background_gets_a_white_one():
+    file = io.BytesIO()
+    Image.new("RGBA", (30, 40), (0, 0, 0, 0)).save(file, "PNG")  # black, but nobody can see it
+    picture = Image.open(io.BytesIO(model.small_picture(upload("page.png", file.getvalue()))))
+    assert picture.getpixel((15, 20)) == (255, 255, 255)
+
+
 def test_a_broken_picture_gets_its_own_message(monkeypatch):
     with pytest.raises(model.AIError, match="take it again"):
         ask(monkeypatch, None, [upload("page.jpg", b"not a picture")])
@@ -277,7 +345,7 @@ def test_the_ai_looks_for_the_deadline(monkeypatch, answer, deadline):
     assert find_deadline(files=[], text="Submit by 14/1", today=date(2027, 1, 4)) == deadline
 
 
-@pytest.mark.parametrize("problem", ["busy", "too slow"])
+@pytest.mark.parametrize("problem", [None, requests.Timeout, requests.ConnectionError])
 def test_if_one_ai_does_not_answer_we_ask_the_next_one(monkeypatch, problem):
     asked = []
 
@@ -285,8 +353,8 @@ def test_if_one_ai_does_not_answer_we_ask_the_next_one(monkeypatch, problem):
         asked.append(address)
         if len(asked) > 1:
             return answer_with(GOOD_ANSWER)
-        if problem == "too slow":
-            raise requests.Timeout
+        if problem:
+            raise problem
         return refusal("This model is busy.")
 
     assert len(ask(monkeypatch, post)) == 1
@@ -298,6 +366,22 @@ def test_if_every_ai_is_busy_we_get_the_reason(monkeypatch):
     with pytest.raises(model.AIError, match="try again") as error:
         ask(monkeypatch, lambda *args, **options: refusal("This model is busy."))
     assert error.value.reason == "This model is busy."
+
+
+@pytest.mark.parametrize("reason, message, tries", [
+    ("Unable to process input: the file is empty or corrupted.", model.CANT_OPEN, 1),
+    ("API key not valid.", model.NO_ANSWER, len(config.AI_MODELS)),  # our problem, not the file's
+])
+def test_a_file_that_the_ai_can_not_open_gets_its_own_message(monkeypatch, reason, message, tries):
+    asked = []
+
+    def post(address, **options):
+        asked.append(address)
+        return refusal(reason, code=400)
+
+    with pytest.raises(model.AIError) as error:
+        ask(monkeypatch, post, [upload("with a password.pdf", b"a PDF")])
+    assert (str(error.value), error.value.reason, len(asked)) == (message, reason, tries)
 
 
 @pytest.mark.parametrize("answer", [
@@ -338,7 +422,7 @@ def test_an_error_never_shows_our_key(monkeypatch):
 
     with pytest.raises(model.AIError) as error:
         ask(monkeypatch, post)
-    assert error.value.reason == "ConnectionError"
+    assert error.value.reason == "No answer: ConnectionError"
     assert "made-up" not in str(error.value)
 
 

@@ -137,8 +137,10 @@ def free_hours_by_day(events, deadline, now):
     free_hours = {}
     for number in range(days_left(deadline, now.date())):
         day = now.date() + timedelta(days=number)
+        events_today = [(start, end) for start, end in events
+                        if start.date() <= day <= end.date()]  # a calendar has hundreds of others
         free = [start for start in half_hours(day, now)
-                if is_free(start, start + timedelta(minutes=30), events)]
+                if is_free(start, start + timedelta(minutes=30), events_today)]
         free_hours[day] = len(free) / 2
     return free_hours
 
@@ -271,7 +273,8 @@ def open_tasks(calendar_codes, plans, reports):
     when another one is finished, so its colour never changes.
     """
     plans = plans[plans["calendar_code"].isin(calendar_codes)]
-    plans = plans.dropna(subset=["created_at", "deadline", "start_by"]).sort_values("created_at")
+    plans = plans.dropna(subset=["created_at", "expected_hours", "deadline", "hours_per_day",
+                                 "start_by"]).sort_values("created_at")
     finished_codes = set(reports["plan_code"])
 
     tasks = []

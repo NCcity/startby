@@ -15,15 +15,16 @@ from zoneinfo import ZoneInfo
 import pytest
 import streamlit as st
 from PIL import Image
+from streamlit.runtime.uploaded_file_manager import DeletedFile
 from streamlit.testing.v1 import AppTest
 
 import config
 import google_account
 import model
-from pretend_ai import make_question
+from pretend_ai import QUESTIONS, make_question
 from pretend_google import PretendGoogle, make_event
 from pretend_sheet import BrokenTab
-from views import memory, sign_in
+from views import common, memory, sign_in, times
 
 SAMPLE_PDF = Path(__file__).parent.parent / "docs" / "sample_assignment_en.pdf"
 
@@ -44,15 +45,21 @@ def january_4(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def browser(monkeypatch):
-    """A pretend browser: a dictionary with what it keeps. Like a real one, it needs a moment, so
-    it only answers in the second run of a visit."""
+    """A pretend browser: a dictionary with what it keeps. Like a real one, it tells us about it at
+    the start of a visit and when another tab changed something, and we hear it in the next run."""
     kept = {}
 
     def part_of_the_page(key, data, **options):
-        kept.update(data.get("news", {}))
-        is_ready = "asked_the_browser" in st.session_state
-        st.session_state.asked_the_browser = True
-        return SimpleNamespace(kept=json.dumps(kept) if is_ready else None)
+        tab = st.session_state
+        if "news" in data:
+            kept.update(data["news"])
+            tab.known = json.dumps(kept)
+            return None
+        answer = tab.get("answer")
+        if tab.get("known") != json.dumps(kept):
+            tab.known = json.dumps(kept)
+            tab.answer = {"visit": data["visit"], "memory": json.loads(tab.known)}
+        return SimpleNamespace(answer=answer)
 
     monkeypatch.setattr(memory, "browser", part_of_the_page)
     return kept
@@ -173,6 +180,39 @@ def test_the_deadline_in_the_assignment_is_filled_in(tabs, monkeypatch):
     assert len(asked) == 1
 
 
+def give_pages(app, count):
+    """Upload the first pages of an assignment as pictures. The ones from before stay."""
+    return app.file_uploader(key="plan_files").set_value([
+        (f"page {number}.jpg", picture(), "image/jpeg") for number in range(count)]).run()
+
+
+def test_the_next_page_does_not_change_the_day_of_the_user(tabs, monkeypatch):
+    monkeypatch.setattr(model, "find_deadline", lambda **assignment: date(2027, 1, 13))
+    app = give_pages(open_app(), 1)
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 20)).run()
+    give_pages(app, 2)
+    assert app.date_input(key="plan_deadline").value == date(2027, 1, 20)
+
+
+def test_a_deadline_from_the_first_page_stays_if_the_ai_fails_at_the_second(tabs, monkeypatch):
+    def find_deadline(files, **assignment):
+        if len(files) == 2:
+            raise model.AIError(model.NO_ANSWER, "This model is busy.")
+        return date(2027, 1, 13)
+
+    monkeypatch.setattr(model, "find_deadline", find_deadline)
+    app = give_pages(give_pages(open_app(), 1), 2)
+    assert app.date_input(key="plan_deadline").value == date(2027, 1, 13)
+
+
+def test_a_strange_deadline_far_away_is_not_filled_in(tabs, monkeypatch):
+    monkeypatch.setattr(model, "find_deadline", lambda **assignment: date(2029, 1, 13))
+    app = open_app()
+    app.text_area(key="plan_text").input("1. Find the price.").run()
+    assert app.date_input(key="plan_deadline").value is None
+    assert not app.exception and "that day is over" not in captions(app)
+
+
 def test_without_a_deadline_in_the_assignment_the_user_chooses_it(tabs, monkeypatch):
     def find_deadline(**assignment):
         raise model.AIError(model.NO_ANSWER, "This model is busy.")
@@ -215,6 +255,9 @@ def test_a_deadline_in_the_past_can_not_be_chosen(tabs, monkeypatch):
     deadline.set_value(date(2027, 1, 4)).run()
     assert "that day is over" not in captions(app)
 
+    app = press(plan_a_task(app), "Plan another task")  # the next form is empty
+    assert "that day is over" not in captions(app)
+
 
 @pytest.mark.parametrize("answers, message", [
     ({"days_until_deadline": -1}, "Choose a deadline"),
@@ -242,6 +285,53 @@ def test_if_the_ai_fails_the_answers_stay_on_the_screen(tabs, monkeypatch, link,
     assert app.text_area(key="plan_text").value == "1. Find the price."
     assert [code.value for code in app.code] == reasons  # only test mode shows the reason
     assert tabs["plans"].rows == []
+
+
+@pytest.fixture
+def lost_connection(monkeypatch):
+    """A phone loses the connection while the AI reads. Then Streamlit stops in the middle."""
+    tries = []
+
+    def read_assignment(**assignment):
+        tries.append(assignment)
+        if len(tries) == 1:
+            st.stop()
+        return QUESTIONS
+
+    monkeypatch.setattr(model, "read_assignment", read_assignment)
+
+
+def test_when_the_connection_is_back_we_go_on_saving(tabs, lost_connection):
+    app = plan_a_task(open_app())
+    assert tabs["plans"].rows == []
+    app.run()
+    assert app.title[0].value.startswith("Start by") and len(tabs["plans"].rows) == 1
+
+
+def test_if_the_user_left_the_form_we_do_not_go_on_saving(tabs, lost_connection):
+    app = plan_a_task(open_app()).switch_page("views/insights.py").run()
+    app.switch_page("views/plan.py").run()
+    assert ":red[" not in all_text(app) and tabs["plans"].rows == []
+
+
+def test_a_second_tap_while_we_save_finds_the_whole_answer(tabs, monkeypatch):
+    found = []
+
+    def save_plan(plan):
+        state = st.session_state
+        found.append((state.plan_result["plan_code"], state.memory["calendars"]))
+
+    monkeypatch.setattr(model, "save_plan", save_plan)
+    plan_a_task(open_app())
+    plan_code, calendars = found[0]
+    assert len(plan_code) == 5 and calendars == [plan_code]
+
+
+def test_a_file_that_streamlit_has_deleted_is_left_out(monkeypatch):
+    """It does this if the user was away for a long time, but the page still shows the file."""
+    page = SimpleNamespace(name="page 1.jpg")
+    monkeypatch.setattr(common, "state", {"plan_files": [DeletedFile("1"), page], "plan_text": " "})
+    assert common.assignment_from_form("plan") == {"files": [page], "text": ""}
 
 
 # ---------- Test mode and the two languages ----------
@@ -357,6 +447,24 @@ def test_two_open_tabs_do_not_delete_what_the_other_one_remembers(tabs, browser)
     first.pills(key="plan_my_course").select("search").run()
     plan_a_task(first)
     assert browser["courses"] == ["E5706", "E52"] and len(browser["calendars"]) == 1
+
+
+def test_when_the_user_comes_back_to_a_tab_it_knows_the_tasks_of_the_other_one(tabs, browser):
+    first, second = open_app(), open_app()
+    plan_a_task(first)
+    plan_a_task(second.run())  # the user comes back to this tab, and the browser tells it
+    first.switch_page("views/my_calendar.py").run().run()
+    plan_codes = [plan["plan_code"] for plan in tabs["plans"].records]
+    assert all(plan_code in all_text(first) for plan_code in plan_codes)
+    assert set(browser["times"]) == set(plan_codes) and len(plan_codes) == 2
+
+
+def test_after_a_long_break_an_old_answer_of_the_browser_does_not_count(tabs, monkeypatch):
+    """The page is still open, but the visit is new. Then the browser first repeats its answer."""
+    old = {"visit": "the one before", "memory": {"courses": ["E52"]}}
+    monkeypatch.setattr(memory, "browser", lambda **options: SimpleNamespace(answer=old))
+    app = open_app()
+    assert app.session_state["memory"] == {} and not app.session_state["memory_is_loaded"]
 
 
 def test_a_quick_choice_counts_more_than_what_the_browser_kept(browser, tabs):
@@ -631,6 +739,42 @@ def test_another_first_day_adds_nothing_if_the_user_did_not_ask_for_it(tabs, goo
     app = plan_a_task(sign_in_with(google, open_app()))
     app.date_input[0].set_value(date(2027, 1, 7)).run()
     assert google.our_events() == []
+
+
+def test_after_two_quick_changes_google_has_the_last_one(tabs, google, monkeypatch):
+    app = plan_and_add(sign_in_with(google, open_app()))
+    before = google.our_events()
+    change = google_account.replace_events
+
+    def change_and_stop(*args):  # the next tap comes before we can remember this change
+        monkeypatch.setattr(google_account, "replace_events", change)
+        change(*args)
+        st.stop()
+
+    monkeypatch.setattr(google_account, "replace_events", change_and_stop)
+    app.date_input[0].set_value(date(2027, 1, 7)).run()
+    assert google.our_events()[0] == "2027-01-07T17:00"
+    app.date_input[0].set_value(date(2027, 1, 5)).run()
+    assert google.our_events() == before
+
+
+def test_a_users_google_calendar_gets_only_one_change_at_a_time(tabs, google, monkeypatch):
+    is_locked = []
+    monkeypatch.setattr(google_account, "replace_events", lambda permission, *event: is_locked.append(
+        google_account.one_at_a_time(permission).locked()))
+    plan_and_add(sign_in_with(google, open_app()))
+    assert is_locked == [True]
+    assert not google_account.one_at_a_time("another user").locked()
+
+
+@pytest.mark.parametrize("tab", ["reports", "deleted"])
+def test_a_task_that_ended_on_another_phone_ends_here_too(tabs, google, browser, tab):
+    app = plan_and_add(sign_in_with(google, open_app()))
+    plan_code = tabs["plans"].records[0]["plan_code"]
+    model.append_row(tab, {"plan_code": plan_code, "actual_hours": 3, "source": "web"})
+    app.switch_page("views/my_calendar.py").run()
+    assert google.our_events() == google.our_deadlines() == []
+    assert browser["times"] == browser["in_google"] == {}
 
 
 def test_a_deleted_task_is_gone_from_google_too(tabs, google, browser):
@@ -919,6 +1063,20 @@ def test_the_user_can_choose_a_time_on_the_first_day(tabs, screen, browser):
     assert time_buttons(app) == ["09:00 to 10:30", "17:00 to 18:30", "17:00 to 18:00"]
 
 
+def test_after_two_quick_taps_on_the_times_only_the_last_one_counts(tabs, monkeypatch):
+    app = plan_a_task(open_app())
+    change = times.change_first_time
+
+    def tap_again(task, choice):  # the second tap comes before the screen is new
+        change(task, choice)
+        st.session_state[f"first_time_{task['plan_code']}"] = choice[0]
+        change(task, choice)
+
+    monkeypatch.setattr(times, "change_first_time", tap_again)
+    start_times(app).select("12:00").run()
+    assert time_buttons(app) == ["08:00 to 09:30", "17:00 to 18:30", "17:00 to 18:00"]
+
+
 def test_the_times_to_choose_from_are_free(tabs, own_calendar):
     app = plan_a_task(connect_calendar(open_app()), hours_per_day=2, days_until_deadline=2)
     assert start_times(app).options == ["08:00", "09:00", "10:00", "19:30", "20:30"]
@@ -1104,6 +1262,14 @@ def test_insights_shows_the_courses_in_the_users_language(tabs):
     assert "2 reports about courses in the other language" in captions(app)
 
 
+def test_if_every_report_is_about_the_other_language_there_is_no_chart(tabs):
+    save_reports(5, course_id="H9009")
+    app = open_app("insights")
+    app.segmented_control[0].select("By course").run()
+    assert not app.exception and not app.table
+    assert "5 reports about courses in the other language" in captions(app)
+
+
 # ---------- Updating the app ----------
 
 @pytest.fixture
@@ -1146,8 +1312,9 @@ def load_with_a_problem(monkeypatch, file, problem):
     ("views.common", "views.hebrew"),  # app.py loads common, and common loads hebrew
     ("views.sign_in", "google_account"),  # a screen loads sign_in, and sign_in loads google_account
 ])
-def test_if_streamlit_forgets_a_file_while_we_load_it_we_start_again(monkeypatch, our_files,
+def test_if_streamlit_forgets_a_file_while_we_load_it_we_start_again(monkeypatch, our_files, tabs,
                                                                      forgotten, file):
+    model.read_tables(0)  # the new files find the task types in the cache
     app = load_with_a_problem(monkeypatch, file, lambda: sys.modules.pop(forgotten))
     assert not app.exception and app.title
 

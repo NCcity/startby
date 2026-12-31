@@ -9,6 +9,7 @@ works for an hour.
 """
 
 import logging
+import threading
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
@@ -154,6 +155,12 @@ def to_time(text):
 
 
 # ---------- Our own calendar in the user's Google Calendar ----------
+
+@st.cache_resource(show_spinner=False)
+def one_at_a_time(refresh_token):
+    """A lock for each user. Without it, two quick clicks could both add the same events."""
+    return threading.Lock()
+
 
 def our_calendar(refresh_token):
     """The ID of the calendar StartBy. If the user does not have it yet, we make it.

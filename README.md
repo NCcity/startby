@@ -233,6 +233,10 @@ block it. It is free, and it does not need a payment card or the free trial.
 
 If we add a field to a table, the app adds the new heading to the sheet by itself.
 
+Google accepts only 60 requests a minute from our app. So the app reads all the tabs with one
+request, and remembers them for a minute or until it adds a row. If Google still asks it to wait,
+because a whole class uses the app at once, it waits a few seconds and tries again.
+
 **If step 5 says that key creation is disabled:** Google gives new accounts their own
 "organization", which blocks keys by default. If the organization is your own (its name is
 usually your username followed by `-org`), you can allow keys for this one project:
@@ -268,7 +272,8 @@ To check the connection, run this. It should print the five task types:
 The free tier has a limit for each minute and each day, and sometimes Google is overloaded. Then the
 app asks the next AI in the list `AI_MODELS` in `config.py`. The app's log says which AIs did not
 answer, and why. To see it, open the app while you are signed in to Streamlit and click **Manage
-app** in the bottom corner. If none of them answers, test mode shows the reason too.
+app** in the bottom corner. If none of them answers, test mode shows the reason too. A file that is
+broken or has a password gets its own message, because no AI can open it.
 
 ## Put the app online
 

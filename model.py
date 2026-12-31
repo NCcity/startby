@@ -14,6 +14,7 @@ import random
 import re
 import time
 from datetime import date, datetime, timedelta
+from itertools import zip_longest
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -43,6 +44,9 @@ TABLES = {
 # The rows we write ourselves when a tab is new
 FIRST_ROWS = {"task_types": config.TASK_TYPES}
 
+# The tab of every row that we added since the app started. See read_tables.
+added_rows = []
+
 
 class SheetError(Exception):
     """We could not use the Google Sheet. The text is a message for the user."""
@@ -67,6 +71,20 @@ def current_time():
 
 # ---------- Connecting to the sheet ----------
 
+class PatientClient(gspread.HTTPClient):
+    """Google accepts only 60 requests a minute from our app. After that, we wait and try again."""
+
+    def request(self, *args, **options):
+        for seconds in config.SHEET_PAUSES:
+            try:
+                return super().request(*args, **options)
+            except gspread.exceptions.APIError as error:
+                if error.code != 429:  # another problem, so waiting does not help
+                    raise
+                time.sleep(seconds)
+        return super().request(*args, **options)
+
+
 @st.cache_resource(show_spinner=False)
 def open_tabs(tables):
     """Connect to the sheet and return its tabs by name.
@@ -75,7 +93,7 @@ def open_tabs(tables):
     runs this function again, because it gets something new.
     """
     key = json.loads(st.secrets["service_account"])
-    client = gspread.service_account_from_dict(key)
+    client = gspread.service_account_from_dict(key, http_client=PatientClient)
     client.set_timeout(config.WAIT_SECONDS)
     sheet = client.open_by_url(st.secrets["sheet_url"])
     tabs = {tab.title: tab for tab in sheet.worksheets()}
@@ -109,17 +127,34 @@ def sheet_problem():
 
 # ---------- Reading ----------
 
-def read_table(name):
-    """All the rows of one tab, as a DataFrame."""
+@st.cache_data(ttl=config.CACHE_SECONDS, max_entries=1, show_spinner=False)
+def read_tables(number_of_added_rows):
+    """All the rows of all our tabs: a dictionary with a DataFrame for each tab.
+
+    We read them with one request, because Google accepts only 60 a minute. The number is there
+    for the cache: after every new row it is another number, so we read the sheet again.
+    """
     try:
-        rows = open_tabs(TABLES)[name].get_all_records(
-            expected_headers=TABLES[name],
-            value_render_option="UNFORMATTED_VALUE",  # numbers as numbers, not as text
-            numericise_ignore=["all"],  # a plan code such as 23E45 must stay text
-        )
+        sheet = open_tabs(TABLES)["plans"].spreadsheet
+        answer = sheet.values_batch_get([f"'{name}'" for name in TABLES], {
+            "valueRenderOption": "UNFORMATTED_VALUE"})  # numbers as numbers, not as text
+        return {name: to_table(tab["values"], TABLES[name])
+                for name, tab in zip(TABLES, answer["valueRanges"])}
     except Exception as error:
         raise sheet_problem() from error
-    return pd.DataFrame(rows, columns=TABLES[name])
+
+
+def to_table(rows, columns):
+    """Turn the rows of a tab into a DataFrame. The first row has the headings."""
+    headings, *rows = rows
+    # Google leaves out the empty cells at the end of a row, so we fill them in again
+    records = [dict(zip_longest(headings, row, fillvalue="")) for row in rows]
+    return pd.DataFrame(records, columns=columns)
+
+
+def read_table(name):
+    """All the rows of one tab, as a DataFrame."""
+    return read_tables(len(added_rows))[name]
 
 
 def to_numbers(table, columns):
@@ -132,16 +167,17 @@ def to_numbers(table, columns):
 def to_dates(table, columns):
     """Turn these columns into dates. Empty or broken cells become missing values."""
     for column in columns:
-        table[column] = pd.to_datetime(table[column], errors="coerce").dt.date
+        # With the format, a cell that somebody changed by hand does not break the other ones
+        table[column] = pd.to_datetime(table[column], format="ISO8601", errors="coerce").dt.date
     return table
 
 
 def to_israel_time(column):
     """Turn a column of saved times into real times, in Israel time."""
-    return pd.to_datetime(column, utc=True, errors="coerce").dt.tz_convert(config.TIMEZONE)
+    times = pd.to_datetime(column, format="ISO8601", utc=True, errors="coerce")
+    return times.dt.tz_convert(config.TIMEZONE)
 
 
-@st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
 def load_task_types():
     """The task types a user can choose from."""
     task_types = to_numbers(read_table("task_types"), ["start_factor"])
@@ -157,7 +193,6 @@ def load_courses():
     return pd.read_csv(Path(__file__).parent / config.COURSES_FILE)
 
 
-@st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
 def load_plans():
     """All plans that nobody deleted.
 
@@ -174,11 +209,15 @@ def load_plans():
 
     possible = plans["estimated_hours"].between(config.MIN_ESTIMATED_HOURS,
                                                 config.MAX_ESTIMATED_HOURS)
-    is_deleted = plans["plan_code"].isin(read_table("deleted")["plan_code"])
+    is_deleted = plans["plan_code"].isin(deleted_plans())
     return plans[possible & ~is_deleted]
 
 
-@st.cache_data(ttl=config.CACHE_SECONDS, show_spinner=False)
+def deleted_plans():
+    """The codes of the plans that a user deleted."""
+    return set(read_table("deleted")["plan_code"])
+
+
 def load_reports():
     """All reports. Skips rows with impossible hours, like load_plans."""
     reports = to_numbers(read_table("reports"), ["actual_hours"])
@@ -200,6 +239,8 @@ def load_notebook_factors():
 # ---------- Asking the AI ----------
 
 NO_ANSWER = "The AI can't read the assignment right now. Please try again in a minute."
+CANT_OPEN = ("The AI can't open this file. It may be broken or have a password. Take pictures of "
+             "the pages instead, or paste the text.")
 
 # What we want to know about each question. The AI fills in the fields in this order.
 QUESTION_FIELDS = {
@@ -242,11 +283,10 @@ def ask_gemini(ai_model, request):
     address = f"https://generativelanguage.googleapis.com/v1beta/models/{ai_model}:generateContent"
     key = st.secrets["gemini_key"].strip()
     try:
-        response = requests.post(address, headers={"x-goog-api-key": key}, json=request,
-                                 timeout=config.AI_WAIT_SECONDS)
-    except requests.Timeout:
-        return {"error": {"message": "The AI took too long to answer."}}
-    return response.json()
+        return requests.post(address, headers={"x-goog-api-key": key}, json=request,
+                             timeout=config.AI_WAIT_SECONDS).json()
+    except requests.RequestException as error:  # too slow, no connection, or not a real answer
+        return {"error": {"message": f"No answer: {type(error).__name__}"}}
 
 
 @st.cache_data(max_entries=100, show_spinner=False)  # the same request gets the same answer
@@ -255,10 +295,14 @@ def first_answer(request):
     for ai_model in config.AI_MODELS:
         answer = ask_gemini(ai_model, request)
         if "error" not in answer:
-            return answer["candidates"][0]["content"]["parts"][0]["text"]
-        logging.warning("%s did not answer: %s", ai_model, answer["error"]["message"])
+            parts = answer["candidates"][0]["content"]["parts"]  # a long text can have many parts
+            return "".join(part.get("text", "") for part in parts)
+        problem = answer["error"]
+        logging.warning("%s did not answer: %s", ai_model, problem["message"])
+        if problem.get("code") == 400 and "API key" not in problem["message"]:
+            raise AIError(CANT_OPEN, problem["message"])  # the other AIs can't open it either
         time.sleep(config.AI_PAUSE_SECONDS)
-    raise AIError(NO_ANSWER, answer["error"]["message"])
+    raise AIError(NO_ANSWER, problem["message"])
 
 
 def ask_ai(instructions, thinking, parts, answer_form, read_answer):
@@ -295,7 +339,11 @@ def small_picture(file):
     try:
         picture = Image.open(file)
         picture.thumbnail((config.PICTURE_SIZE, config.PICTURE_SIZE))  # keeps the proportions
-        picture = ImageOps.exif_transpose(picture).convert("RGB")
+        picture = ImageOps.exif_transpose(picture)
+        if picture.has_transparency_data:  # without a white background, it would become black
+            white = Image.new("RGBA", picture.size, "white")
+            picture = Image.alpha_composite(white, picture.convert("RGBA"))
+        picture = picture.convert("RGB")
     except Exception as error:
         raise AIError("We can't open one of the pictures. Please take it again.",
                       type(error).__name__) from error
@@ -448,30 +496,32 @@ def append_row(name, row):
         )
     except Exception as error:
         raise sheet_problem() from error
+    added_rows.append(name)  # so the next read includes the new row
+
+
+def new_plan_code():
+    """A plan code that nobody has yet."""
+    return new_code(read_table("plans")["plan_code"])
 
 
 def save_plan(plan):
-    """Save a plan that the controller has already checked. Returns its plan code."""
-    plan_code = new_code(load_plans()["plan_code"])
-    append_row("plans", {**plan, "plan_code": plan_code})
-    load_plans.clear()  # so the next read includes the new row
-    return plan_code
+    """Save a plan that the controller has already checked."""
+    append_row("plans", plan)
 
 
 def delete_plan(plan_code):
     """Delete a plan. Its row stays, because rows never change, but a new row says it is gone."""
     append_row("deleted", {"plan_code": plan_code, "deleted_at": current_time()})
-    load_plans.clear()
 
 
 def save_report(report):
     """Save a report that the controller has already checked."""
-    report_id = new_code(load_reports()["report_id"])
+    report_id = new_code(read_table("reports")["report_id"])
     append_row("reports", {**report, "report_id": report_id, "submitted_at": current_time()})
-    load_reports.clear()
 
 
 def save_past_task(plan, report):
     """Save a task that is already done: first its plan, then its report."""
-    plan_code = save_plan(plan)
+    plan_code = new_plan_code()
+    save_plan({**plan, "plan_code": plan_code})
     save_report({**report, "plan_code": plan_code})

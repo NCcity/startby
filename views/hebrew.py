@@ -346,6 +346,10 @@ TEXTS = {
         "אין לנו כרגע גישה לנתונים. נסו שוב בעוד דקה.",
     "The AI can't read the assignment right now. Please try again in a minute.":
         "הבינה המלאכותית לא יכולה לקרוא את המטלה כרגע. נסו שוב בעוד דקה.",
+    "The AI can't open this file. It may be broken or have a password. Take pictures of the pages "
+    "instead, or paste the text.":
+        "הבינה המלאכותית לא יכולה לפתוח את הקובץ הזה. אולי הוא פגום או מוגן בסיסמה. צלמו את העמודים "
+        "במקום זה, או הדביקו את הטקסט.",
     "We found no questions in this assignment. Is it the right one, and easy to read?":
         "לא מצאנו שאלות במטלה הזאת. האם זאת המטלה הנכונה, וקל לקרוא אותה?",
     "We can't read your calendar. Check the link, or type the hours yourself.":

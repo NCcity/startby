@@ -1,6 +1,7 @@
 """VIEW: plan a task. This is the home screen."""
 
 import html
+from datetime import timedelta
 
 import streamlit as st
 
@@ -37,11 +38,12 @@ def save():
         plan.update(controller.recommend(
             plan["estimated_hours"], plan["factor_used"], plan["deadline"], plan["hours_per_day"],
             today, plan["free_hours"]))
-        # Remember the answer before saving. Then a second click finds it and saves nothing.
+        plan["plan_code"] = model.new_plan_code()
+        # Remember everything before saving. Then a second click finds the answer and saves nothing.
         state.plan_result = plan
-        plan["plan_code"] = model.save_plan(plan)
         if not common.my_calendars():
             memory.remember("calendars", [plan["plan_code"]])
+        model.save_plan(plan)
     except (model.AIError, model.SheetError) as error:
         state.pop("plan_result", None)
         state.plan_error = error
@@ -81,29 +83,38 @@ def disconnect():
 # ---------- The form ----------
 
 def fill_in_deadline():
-    """If the assignment is new and names its deadline, fill it in. The user can still change it."""
+    """If the assignment is new and names its deadline, fill it in. A day of the user stays."""
     assignment = common.assignment_from_form("plan")
-    if state.get("look_for_deadline") and any(assignment.values()):
-        with st.spinner(say("Looking for the deadline in the assignment...")):
-            try:
-                state.found_deadline = model.find_deadline(
-                    **assignment, today=model.current_time().date())
-            except model.AIError:
-                state.found_deadline = None  # then the user chooses the day
-        if state.found_deadline is not None:
-            state.plan_deadline = state.found_deadline
+    is_our_day = state.get("plan_deadline") in (None, state.get("found_deadline"))
+    if state.get("look_for_deadline") and is_our_day:
+        state.plan_deadline = state.found_deadline = find_deadline(assignment)
+    if not any(assignment.values()):
+        state.found_deadline = None  # the form is empty, so there is nothing to say about a day
     state.look_for_deadline = False
+
+
+def find_deadline(assignment):
+    """The deadline that the assignment names. If there is none, the user chooses the day."""
+    if not any(assignment.values()):
+        return None
+    try:
+        with st.spinner(say("Looking for the deadline in the assignment...")):
+            return model.find_deadline(**assignment, today=model.current_time().date())
+    except model.AIError:
+        return state.get("found_deadline")  # the one from before, such as from the first page
 
 
 def ask_deadline(problems):
     """The question about the deadline, and a note about the one in the assignment."""
     # A date before today can't be chosen, and Streamlit empties the field if we fill one in
-    st.date_input(say("When is the deadline?"), value=None, min_value=model.current_time().date(),
+    today = model.current_time().date()
+    st.date_input(say("When is the deadline?"), value=None, min_value=today,
+                  max_value=today + timedelta(days=config.MAX_DEADLINE_DAYS),
                   format="DD/MM/YYYY", key="plan_deadline")
     found = state.get("found_deadline")
     if found is not None and found == state.plan_deadline:
         st.caption(say("We found this date in the assignment. Is it right?"))
-    elif found is not None and state.plan_deadline is None:
+    elif found is not None and found < today and state.plan_deadline is None:
         st.caption(say("The assignment says {date}, but that day is over. Choose another one.",
                        date=f"{found:%d/%m/%Y}"))
     common.show_problem(problems, "deadline")
@@ -206,7 +217,7 @@ def show_form():
         common.choose_type(problems, "plan")
         ask_deadline(problems)
         ask_free_hours(problems)
-        common.save_button("Find my start date", common.READING, save)
+        common.save_button("plan", "Find my start date", common.READING, save)
 
         if state.get("plan_error"):
             common.show_error(state.plan_error)

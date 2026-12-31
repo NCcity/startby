@@ -163,7 +163,8 @@ def send_events(plan_code, events, notes=""):
     if permission() is None:
         return False
     try:
-        with st.spinner(say("One moment...")):
+        with st.spinner(say("One moment...")), google_account.one_at_a_time(permission()):
+            # If the user has already clicked again, Streamlit stops this run at permission()
             google_account.replace_events(permission(), plan_code, events, notes)
         return True
     except model.CalendarError as error:

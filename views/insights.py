@@ -35,6 +35,8 @@ def show_insights(tasks):
         if others:
             st.caption(say("{reports} about courses in the other language.",
                            reports=count(others, "report")))
+        if summary.empty:
+            return  # all of them are, so there is nothing to draw
 
     estimated, actual = say("Estimated"), say("Actual")
     summary = summary.rename(columns={"estimated_hours": estimated, "actual_hours": actual})

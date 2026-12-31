@@ -3,6 +3,16 @@
 import model
 
 
+class PretendSheet:
+    """All the tabs together. Like Google, it gives us all of them in one answer."""
+
+    def __init__(self, tabs):
+        self.tabs = tabs
+
+    def values_batch_get(self, names, options):
+        return {"valueRanges": [{"values": self.tabs[name.strip("'")].values()} for name in names]}
+
+
 class PretendTab:
     """Works like one tab of a Google Sheet, but only in memory. The first row is the headings."""
 
@@ -20,8 +30,13 @@ class PretendTab:
         """The same rows as dictionaries of field name and value."""
         return [dict(zip(self.all_rows[0], row)) for row in self.rows]
 
-    def get_all_records(self, **options):
-        return self.records
+    def values(self):
+        """All the rows the way Google sends them: without the empty cells at the end of a row."""
+        rows = [list(row) for row in self.all_rows]
+        for row in rows:
+            while row and row[-1] == "":
+                row.pop()
+        return rows
 
     def append_row(self, cells, **options):
         self.all_rows.append(cells)
@@ -41,7 +56,7 @@ class PretendTab:
 class BrokenTab:
     """A tab that can't be reached."""
 
-    def get_all_records(self, **options):
+    def values(self):
         raise ConnectionError("no internet")
 
     def append_row(self, cells, **options):
@@ -51,8 +66,9 @@ class BrokenTab:
 def use_tabs(monkeypatch, tabs):
     """Make the model use these tabs instead of the real sheet."""
     def open_tabs(tables):
+        for tab in tabs.values():
+            tab.spreadsheet = PretendSheet(tabs)
         return tabs
     open_tabs.clear = lambda: None
     monkeypatch.setattr(model, "open_tabs", open_tabs)
-    for load in [model.load_task_types, model.load_plans, model.load_reports]:
-        load.clear()
+    model.read_tables.clear()
