@@ -31,6 +31,35 @@ use it if the app is offline.
 
 The sheet is private. Show only the table, without the address bar and the account at the top.
 
+## The first version
+
+There is already a first version without sound. It takes 2:30, and every step has a caption. Claude Code
+recorded it on December 31, 2026, in the test mode of the live app. We can use it in two ways:
+
+- **We record our own video** with the shots above. The first version shows us the order.
+- **We speak over the first version.** In Clipchamp on Windows, open the video, choose **Record & create** and
+  **Audio**, and speak. Then press **Export** and choose 1080p. What we say is our own text.
+
+If we use it, section 7 of the document has to say so, and section 8 must not say that one of us recorded it.
+If one of our own changes shows in the app, the video has to be recorded again, so that it shows the change.
+
+| Starts at | Part |
+|---|---|
+| 0:00 | The title |
+| 0:05 | 1. Give it the assignment |
+| 0:18 | 2. Fill in the rest |
+| 0:35 | 3. An AI reads every question |
+| 0:41 | 4. See when to start |
+| 0:55 | 5. Choose when to work |
+| 1:10 | 6. See where the time goes |
+| 1:21 | 7. Come back when it's done |
+| 1:29 | 8. The calendar |
+| 1:39 | 9. Report the real time |
+| 1:52 | 10. Help the next student |
+| 2:01 | 11. See what the reports say |
+| 2:13 | 12. The saved rows |
+| 2:23 | The link and the QR code |
+
 ## After recording
 
 - Check that the video is between 2 and 3 minutes long.
