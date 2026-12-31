@@ -6,7 +6,7 @@ They use a pretend sheet and a pretend AI, so they never touch the real ones.
 import json
 import re
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,7 +24,7 @@ import model
 from pretend_ai import QUESTIONS, make_question
 from pretend_google import PretendGoogle, make_event
 from pretend_sheet import BrokenTab
-from views import common, memory, sign_in, times
+from views import change, common, memory, sign_in, times
 
 SAMPLE_PDF = Path(__file__).parent.parent / "docs" / "sample_assignment_en.pdf"
 
@@ -360,10 +360,12 @@ def test_the_button_changes_the_language(tabs):
 
 def english_words(app):
     """The English words on a Hebrew screen that should have a Hebrew version."""
-    fields = [*app.button, *app.pills, *app.number_input, *app.date_input, *app.text_input,
-              *app.text_area, *app.selectbox, *app.file_uploader, *app.page_link, *app.metric]
+    fields = [*app.button, *app.pills, *app.number_input, *app.date_input, *app.time_input,
+              *app.text_input, *app.text_area, *app.selectbox, *app.file_uploader, *app.page_link,
+              *app.metric]
     texts = [all_text(app), captions(app), *[part.value for part in app.subheader],
-             *[field.label for field in fields], *[part.label for part in app.expander]]
+             *[field.label for field in fields], *[part.label for part in app.expander],
+             *[part.value for part in app.toast]]
     text = re.sub(r"\(https:.*?\)|קוד תכנון: \w+", "", " ".join(texts))  # without links and codes
     names = {"StartBy", "English", "PDF", "Google", "Apple", "iCal", "iCloud", "private", "GitHub"}
     return set(re.findall("[A-Za-z]{2,}", text)) - names
@@ -1151,7 +1153,7 @@ def test_if_there_is_no_free_time_we_look_again_later(tabs, own_calendar, monkey
     app = plan_a_task(app, days_until_deadline=3)
     assert "Some of the work does not fit into your free time" in all_text(app)
     app.switch_page("views/my_calendar.py").run()
-    assert not app.expander and not time_buttons(app)
+    assert "When to work" not in [part.label for part in app.expander] and not time_buttons(app)
 
     monkeypatch.setattr(model, "busy_times", lambda link: [])  # the user moved something
     app.run()
@@ -1224,6 +1226,311 @@ def test_an_unknown_code_gets_a_message(tabs):
     app = open_app("my_calendar")
     app.text_input(key="other_plan_code").input("ZZZZZ")
     assert "We can't find this plan code" in all_text(press_main_button(app))
+
+
+# ---------- Changing a task ----------
+
+def plan_code_of(tabs):
+    """The plan code of the first task."""
+    return tabs["plans"].records[0]["plan_code"]
+
+
+def things_to_change(app, tabs):
+    """The list with the deadline and the work times of the first task."""
+    return app.selectbox(key=f"change_{plan_code_of(tabs)}")
+
+
+def save_deadline(app, tabs, day, hour=None):
+    """Give the first task another deadline."""
+    things_to_change(app, tabs).select(change.DEADLINE).run()
+    app.date_input(key=f"new_deadline_{plan_code_of(tabs)}").set_value(day)
+    app.time_input(key=f"new_hour_{plan_code_of(tabs)}").set_value(hour)
+    return press(app, "Save")
+
+
+def open_work_time(app, tabs, number):
+    """Choose a work time of the first task, such as number 2. We get its field with the day."""
+    start, end = app.session_state["memory"]["times"][plan_code_of(tabs)][number - 1]
+    things_to_change(app, tabs).select(start).run()
+    return next(field for field in app.date_input if field.key.startswith("new_day"))
+
+
+def free_times(app, tabs):
+    """The free times on this day, or None if there are none."""
+    key = f"new_time_{plan_code_of(tabs)}"
+    return next((question for question in app.pills if question.key.startswith(key)), None)
+
+
+def all_times(app):
+    """The buttons with the work times and the deadline."""
+    return [button.proto.label for button in app.get("link_button")]
+
+
+@pytest.mark.parametrize("screen", ["plan", "my_calendar"])
+def test_the_user_can_change_the_deadline(tabs, screen):
+    app = plan_a_task(open_app())  # until February 3
+    app.switch_page(f"views/{screen}.py").run()
+    assert things_to_change(app, tabs).options[0] == "Deadline: Wednesday, February 3"
+    save_deadline(app, tabs, date(2027, 1, 20), time(14, 30))
+    assert app.toast[0].value == "The new deadline is saved."
+    new = "Deadline: Wednesday, January 20, 14:30"
+    assert things_to_change(app, tabs).options[0] == new == all_times(app)[-1]
+    assert things_to_change(app, tabs).proto.set_value  # so the browser shows the new name too
+    assert "text=Deadline+at+14%3A30%3A" in app.get("link_button")[-1].proto.url
+
+    # The other screens and the next visit know it too
+    app.switch_page("views/plan.py").run()
+    assert app.title[0].value == "Start by Sunday, January 17"
+    app.switch_page("views/report.py").run()
+    assert list(app.radio(key="report_code").proto.captions) == [new]
+    app = open_app("my_calendar")
+    assert f"{new}. Plan code" in all_text(app)
+    things_to_change(app, tabs).select(change.DEADLINE).run()
+    assert app.date_input[-1].value == date(2027, 1, 20) and app.time_input[0].value == time(14, 30)
+    assert tabs["plans"].records[0]["deadline"] == "2027-02-03"  # we only added a row
+
+
+def test_the_answer_about_another_task_stays_the_same(tabs):
+    app = press(plan_a_task(open_app()), "Plan another task")
+    plan_a_task(app, days_until_deadline=20)
+    app.switch_page("views/my_calendar.py").run()
+    save_deadline(app, tabs, date(2027, 1, 15))  # this is the first task
+    app.switch_page("views/plan.py").run()
+    assert all_times(app)[-1] == "Deadline: Sunday, January 24"
+
+
+def test_an_earlier_deadline_gives_the_work_other_times(tabs):
+    app = plan_a_task(open_app())  # 1.5 hours on January 4 and 5, and 1 on January 6
+    save_deadline(app, tabs, date(2027, 1, 5))
+    assert app.title[0].value == "Start today"
+    assert all_times(app) == ["Monday, January 4, 17:00 to 21:00", "Deadline: Tuesday, January 5"]
+
+
+def test_the_work_ends_before_the_hour_of_the_deadline(tabs):
+    app = plan_a_task(open_app(), days_until_deadline=1)
+    assert time_buttons(app) == ["17:00 to 21:00"]
+    save_deadline(app, tabs, date(2027, 1, 4), time(18))
+    assert time_buttons(app) == ["13:30 to 17:30"]
+
+
+def test_a_task_is_late_from_the_hour_of_its_deadline_on(tabs, monkeypatch):
+    app = save_deadline(plan_a_task(open_app()), tabs, date(2027, 1, 4), time(12))
+    app.switch_page("views/my_calendar.py").run()
+    assert "The deadline has passed" not in all_text(app)
+    set_clock(monkeypatch, day=4, hour=12)
+    assert "The deadline has passed" in all_text(app.run())
+
+
+def test_the_new_start_date_depends_on_the_users_calendar(tabs, own_calendar):
+    app = plan_a_task(connect_calendar(open_app()), hours_per_day=3)
+    save_deadline(app, tabs, date(2027, 1, 6))
+    # January 4 is busy, and January 5 is free enough for all the 4 hours
+    assert app.title[0].value == "Start by Tuesday, January 5"
+
+
+def test_another_hour_changes_the_times_only_if_they_are_too_late(tabs, own_calendar, monkeypatch):
+    app = plan_a_task(connect_calendar(open_app()), days_until_deadline=2, hours_per_day=2)
+    times = time_buttons(app)
+    monkeypatch.setattr(model, "busy_times", lambda link: [])  # so now there are other free times
+    save_deadline(app, tabs, date(2027, 1, 6), time(23, 59))
+    assert time_buttons(app) == times
+    save_deadline(app, tabs, date(2027, 1, 7), time(23, 59))
+    assert time_buttons(app) != times
+
+
+@pytest.mark.parametrize("day, hour, message", [
+    (None, None, "Choose a deadline."),
+    (date(2027, 1, 4), time(7), "This time is already over. Choose a later one."),
+])
+def test_a_wrong_deadline_gets_a_message_and_is_not_saved(tabs, day, hour, message):
+    app = save_deadline(plan_a_task(open_app()), tabs, day, hour)
+    assert message in all_text(app)
+    assert not tabs["changes"].records and all_times(app)[-1] == "Deadline: Wednesday, February 3"
+
+
+def test_if_the_new_deadline_can_not_be_saved_the_task_stays_the_same(tabs, monkeypatch):
+    app = plan_a_task(open_app())
+    before = all_times(app)
+    monkeypatch.setattr(tabs["changes"], "append_row", BrokenTab().append_row)
+    save_deadline(app, tabs, date(2027, 1, 5))
+    assert "We can't reach our data right now" in all_text(app)
+    assert all_times(app) == before
+    assert app.title[0].value == "Start by Sunday, January 31"
+
+
+def test_a_new_deadline_from_another_phone_counts_here_too(tabs):
+    app = plan_a_task(open_app()).switch_page("views/my_calendar.py").run()
+    task = tabs["plans"].records[0]
+    model.change_deadline({**task, "deadline": "2027-01-06", "due_time": "12:00"})
+    app.run()
+    assert all_times(app) == ["Monday, January 4, 17:00 to 19:00",
+                              "Tuesday, January 5, 17:00 to 19:00",
+                              "Deadline: Wednesday, January 6, 12:00"]
+
+
+def test_after_a_new_deadline_only_the_work_that_is_left_gets_times(tabs, browser, monkeypatch):
+    app = plan_a_task(open_app()).switch_page("views/my_calendar.py").run()
+    first, second, third = browser["times"][plan_code_of(tabs)]
+    set_clock(monkeypatch, day=5, hour=19)  # the third one, with an hour, is still to come
+    save_deadline(app.run(), tabs, date(2027, 1, 20))
+    assert browser["times"][plan_code_of(tabs)] == [first, second, third]
+
+
+@pytest.mark.parametrize("by_hand", [False, True])
+def test_a_new_deadline_for_a_late_task_plans_all_the_work_again(tabs, monkeypatch, by_hand):
+    app = plan_a_task(open_app(), days_until_deadline=3).switch_page("views/my_calendar.py").run()
+    if by_hand:
+        open_work_time(app, tabs, 1)
+        free_times(app, tabs).select("12:00").run()
+    set_clock(monkeypatch, day=8)
+    app.run()
+    assert "The deadline has passed" in all_text(app) and not time_buttons(app)
+    assert things_to_change(app, tabs).options == ["Deadline: Thursday, January 7"]
+    save_deadline(app, tabs, date(2027, 1, 20))
+    assert "The deadline has passed" not in all_text(app)
+    assert all_times(app)[0] == "Friday, January 8, 17:00 to 18:30" and len(time_buttons(app)) == 3
+
+
+@pytest.mark.parametrize("screen", ["plan", "my_calendar"])
+def test_the_user_can_move_one_work_time(tabs, screen):
+    app = plan_a_task(open_app())  # January 4 to 6
+    app.switch_page(f"views/{screen}.py").run()
+    day = open_work_time(app, tabs, 2)
+    assert (day.value, day.min, day.max) == (date(2027, 1, 5), date(2027, 1, 4), date(2027, 2, 3))
+    assert free_times(app, tabs).options == [f"{hour:02}:00" for hour in range(8, 21)]
+    before = all_times(app)
+    free_times(app, tabs).set_value(None).run()  # a tap on the time that we have now
+    assert not app.exception and all_times(app) == before
+    assert free_times(app, tabs).value[0].hour == 17
+    open_work_time(app, tabs, 2).set_value(date(2027, 1, 9)).run()
+    assert free_times(app, tabs).value is None  # they have not chosen a time yet
+    assert "Tuesday, January 5, 17:00 to 18:30" in all_times(app)
+
+    free_times(app, tabs).select("10:00").run()
+    new = "Saturday, January 9, 10:00 to 11:30"
+    assert all_times(app)[:3] == [
+        "Monday, January 4, 17:00 to 18:30", "Wednesday, January 6, 17:00 to 18:00", new]
+    assert things_to_change(app, tabs).options[3] == new
+    assert free_times(app, tabs).value[0].hour == 10  # and it is still open
+    assert new in all_times(open_app("my_calendar"))  # the next visit
+
+
+def test_a_tap_right_after_typing_another_day_counts_for_the_new_day(tabs, own_calendar):
+    app = plan_a_task(connect_calendar(open_app()))
+    before = all_times(app)
+    assert before[0] == "Tuesday, January 5, 17:00 to 18:30"
+    # Now the new day and a time of January 5 come together. On January 4 the user has a shift
+    open_work_time(app, tabs, 1).set_value(date(2027, 1, 4))
+    free_times(app, tabs).select("14:00").run()
+    assert all_times(app) == before
+    assert free_times(app, tabs).options == ["08:00", "09:00", "10:00", "19:30", "20:30"]
+    app.date_input[-1].set_value(date(2027, 1, 9))
+    free_times(app, tabs).select("10:00").run()
+    assert "Saturday, January 9, 10:00 to 11:30" in all_times(app)
+    assert "Tuesday, January 5, 17:00 to 18:30" not in all_times(app)
+
+
+def test_after_two_quick_taps_on_a_new_time_only_the_last_one_counts(tabs, monkeypatch):
+    app = plan_a_task(open_app())
+    move = change.move
+
+    def tap_again(task, old_slot, choice, new_slot, day):  # before the screen is new
+        move(task, old_slot, choice, new_slot, day)
+        move(task, old_slot, choice, choice[0], day)
+
+    monkeypatch.setattr(change, "move", tap_again)
+    open_work_time(app, tabs, 2)
+    free_times(app, tabs).select("12:00").run()
+    assert time_buttons(app) == ["17:00 to 18:30", "08:00 to 09:30", "17:00 to 18:00"]
+
+
+def test_a_tap_on_a_time_that_is_gone_adds_no_work(tabs, monkeypatch):
+    app = plan_a_task(open_app())
+    move = change.move
+
+    def plan_again_and_move(task, *tap):  # the user has just changed the first day too
+        times.start_from(task["plan_code"], datetime(2027, 1, 10, 17))
+        times.find_slots(task)
+        move(task, *tap)
+
+    monkeypatch.setattr(change, "move", plan_again_and_move)
+    open_work_time(app, tabs, 2)
+    free_times(app, tabs).select("12:00").run()
+    assert all_times(app)[0] == "Sunday, January 10, 17:00 to 18:30" and len(time_buttons(app)) == 3
+
+
+def test_a_day_without_free_time_gets_a_message(tabs, own_calendar, monkeypatch):
+    app = plan_a_task(connect_calendar(open_app()))
+    a_day = tuple(datetime(2027, 1, day, tzinfo=ZoneInfo("Asia/Jerusalem")) for day in (9, 10))
+    monkeypatch.setattr(model, "busy_times", lambda link: [a_day])
+    open_work_time(app, tabs, 1).set_value(date(2027, 1, 9)).run()
+    assert "There is no free time for 1.5 hours on this day" in all_text(app)
+    assert free_times(app, tabs) is None
+
+
+def test_the_work_of_a_late_task_can_move_to_any_day(tabs, monkeypatch):
+    app = plan_a_task(open_app(), days_until_deadline=0).switch_page("views/my_calendar.py").run()
+    set_clock(monkeypatch, day=5)
+    app.run()
+    app.date_input[0].set_value(date(2027, 1, 5)).run()  # there is still work to do
+    day = open_work_time(app, tabs, 1)
+    assert day.max > date(2027, 1, 30)
+    day.set_value(date(2027, 1, 30)).run()
+    free_times(app, tabs).select("10:00").run()
+    assert time_buttons(app) == ["10:00 to 14:00"]
+
+
+def test_a_new_deadline_and_a_moved_time_change_in_google_too(tabs, google):
+    app = plan_and_add(sign_in_with(google, open_app()))
+    assert "change it there too" not in captions(app)
+    save_deadline(app, tabs, date(2027, 1, 20), time(14, 30))
+    assert google.our_deadlines() == ["2027-01-20"]
+    assert "Deadline at 14:30" in str(google.events["ours@example.com"])
+    save_deadline(app, tabs, date(2027, 1, 20), time(16))  # only another hour
+    assert "Deadline at 16:00" in str(google.events["ours@example.com"])
+
+    open_work_time(app, tabs, 1).set_value(date(2027, 1, 9)).run()
+    free_times(app, tabs).select("10:00").run()
+    assert google.our_events()[-1] == "2027-01-09T10:00" and len(google.our_events()) == 3
+
+
+def test_a_time_that_the_user_chose_by_hand_stays(tabs, google, browser):
+    app = plan_a_task(open_app())
+    assert "change it there too" in captions(app)
+    open_work_time(app, tabs, 2).set_value(date(2027, 1, 9)).run()
+    free_times(app, tabs).select("10:00").run()
+    times = all_times(app)[:-1]
+    save_deadline(app, tabs, date(2027, 1, 20))
+    assert all_times(app)[:-1] == times
+    sign_in_with(google, app)
+    assert "- Saturday, January 9, 10:00 to 11:30" in all_text(app)
+
+    app.date_input[0].set_value(date(2027, 1, 6)).run()  # but another first day plans it all again
+    assert "Saturday, January 9" not in all_text(app) and browser["by_hand"] == {}
+
+
+def test_a_time_that_was_chosen_by_hand_moves_if_the_deadline_is_earlier(tabs):
+    app = plan_a_task(open_app())
+    open_work_time(app, tabs, 2).set_value(date(2027, 1, 9)).run()
+    free_times(app, tabs).select("10:00").run()
+    save_deadline(app, tabs, date(2027, 1, 8))
+    assert all_times(app)[:-1] == ["Monday, January 4, 17:00 to 18:30",
+                                   "Tuesday, January 5, 17:00 to 18:30",
+                                   "Wednesday, January 6, 17:00 to 18:00"]
+
+
+def test_changing_a_task_in_hebrew_has_no_english_left(tabs):
+    app = plan_a_task(open_app()).switch_page("views/my_calendar.py").run()
+    press(app, "עברית")
+    things_to_change(app, tabs).select(change.DEADLINE).run()
+    assert app.time_input and not english_words(app)
+    app.time_input[0].set_value(time(14))
+    press(app, "שמירה")
+    assert not english_words(app)
+    names = things_to_change(app, tabs).options
+    assert names[0].endswith(", 14:00") and not any(re.search("[a-z]", name) for name in names)
+    open_work_time(app, tabs, 1)
+    assert free_times(app, tabs) and not english_words(app)
 
 
 # ---------- Insights ----------

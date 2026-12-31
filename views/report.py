@@ -118,7 +118,7 @@ def show_my_tasks():
 def choose_task(tasks):
     """The list of the open tasks, each with its deadline."""
     names = {task["plan_code"]: common.task_name(task) for task in tasks}
-    deadlines = [say("Deadline: {date}", date=common.long_date(task["deadline"])) for task in tasks]
+    deadlines = [say("Deadline: {date}", date=common.deadline_of(task)) for task in tasks]
     if state.get("report_code") not in names:
         state.report_code = tasks[0]["plan_code"] if len(tasks) == 1 else None
     st.radio(say("Which task did you finish?"), list(names), format_func=names.get,

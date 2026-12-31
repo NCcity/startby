@@ -21,7 +21,7 @@ To test it, go through our five [test scenarios](docs/test_scenarios.md). They n
 | `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI, reads a calendar through its link |
 | `google_account.py` | Model | The sign-in with Google: reads when the user is busy, and puts the work times in their Google Calendar |
 | `controller.py` | Controller | Adds up and corrects the estimate, counts free hours, finds the start date and the time slots, fills the calendars, checks what users type |
-| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the page `privacy.py`. `common.py` holds the parts they share, `times.py` the work times of the tasks, `sign_in.py` the button for the sign-in, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
+| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the page `privacy.py`. `common.py` holds the parts they share, `times.py` the work times of the tasks, `change.py` the option to change a deadline or a work time, `sign_in.py` the button for the sign-in, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
 | `pictures/` | View | The drawings of our clock |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
@@ -66,7 +66,12 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    shows the other free times, one for every hour, and the user can choose one of them. If the app
    looks for time again later, such as after the sign-in, the work still begins on that day, as
    close to the chosen time as possible.
-6. **From here to the user's calendar.** After the sign-in with Google, one button puts all the
+6. **Changes.** The user can give a task another deadline, also with its hour, and move every time
+   slot to another free time. After another deadline, the app calculates the start date again, and
+   looks for new time slots for the work that is still to come. If the user chose a time slot by
+   hand, they all stay, as long as they end before the new deadline. If the deadline has an hour,
+   new time slots end at least half an hour before it.
+7. **From here to the user's calendar.** After the sign-in with Google, one button puts all the
    time slots and the deadline in a new calendar with the name StartBy. If the user then chooses
    another day or time, reports their time or deletes the task, they change there too. Without the
    sign-in, every time slot and the deadline have their own button, because a link to Google
@@ -115,6 +120,9 @@ without a visit, and then a plan code helps too.
 The user can delete a task on the screen **Calendar**. The app only ever adds rows to the sheet, so
 the task's row stays in `plans`, and its code goes to the tab `deleted`. To bring a task back,
 delete its row in that tab. A deleted task never has a report, so it doesn't change the results.
+
+It is the same with another deadline: the row in `plans` keeps the first one, and the new one goes
+to the tab `changes`. If a task has more than one row there, the last one counts.
 
 To connect a calendar, the user can sign in with Google. They allow StartBy to see when they are
 busy, and to make a calendar of its own. The app can't see what their events are about, and it can't

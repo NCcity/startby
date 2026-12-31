@@ -7,7 +7,7 @@ import streamlit as st
 import config
 import controller
 import model
-from views import common, sign_in, times
+from views import change, common, sign_in, times
 from views.common import number, say
 
 state = st.session_state
@@ -48,20 +48,21 @@ def show_weeks(weeks, today):
 
 # ---------- The list of tasks ----------
 
-def show_task(task, today):
+def show_task(task, now):
     """The details of one task, its time slots, and a link to report it."""
     with common.card(task["plan_code"]):
         st.html(label(task, html.escape(common.task_name(task)), "task"))
-        if task["deadline"] < today:
+        if controller.due_moment(task, now) <= now:
             st.write(say("The deadline has passed. If you finished, please report your time."))
         st.write(say("Deadline: {date}. Plan code: {code}",
-                     date=common.long_date(task["deadline"]), code=task["plan_code"]))
+                     date=common.deadline_of(task), code=task["plan_code"]))
         times.warn_if_it_does_not_fit(task)
         if task["slots"]:
-            with st.expander(say("When to work"), icon="📅"):
+            with st.expander(say("When to work"), icon="📅", key=f"times_{task['plan_code']}"):
                 times.ask_first_day(task)
                 times.ask_first_time(task)
                 times.show_events(task)
+        change.change_task(task)
         with st.container(horizontal=True, vertical_alignment="center"):
             st.page_link("views/report.py", label=say("Report time"), icon="⏱️",
                          query_params=common.address(code=task["plan_code"]))
@@ -97,12 +98,12 @@ except model.SheetError as error:
 common.banner("calendar", say("Your calendar"))
 tasks = times.my_tasks(plans, reports)
 if tasks:
-    today = model.current_time().date()
+    now = model.current_time()
     with common.card("weeks"):
-        show_weeks(controller.calendar_weeks(tasks, today), today)
+        show_weeks(controller.calendar_weeks(tasks, now.date()), now.date())
         times.google_part(tasks)
     for task in tasks:
-        show_task(task, today)
+        show_task(task, now)
 else:
     sign_in.show_problem()
     with common.card("empty"):

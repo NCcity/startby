@@ -149,6 +149,40 @@ def test_a_date_that_somebody_changed_by_hand_does_not_break_the_others(tabs):
     assert plans.iloc[1]["created_at"] == JAN_4
 
 
+def change_example_plan(code, day, due_time=""):
+    model.change_deadline({"plan_code": code, "deadline": date(2027, 1, day), "due_time": due_time,
+                           "start_by": date(2027, 1, day - 3)})
+
+
+def test_the_last_deadline_counts_and_the_row_of_the_plan_stays_the_same(tabs):
+    code, other_code = save_example_plan(), save_example_plan()
+    row = list(tabs["plans"].rows[0])
+    change_example_plan(code, 20)
+    change_example_plan(code, 15, "14:00")
+    plans = model.load_plans()
+    assert list(plans["plan_code"]) == [code, other_code]
+    assert list(plans["deadline"]) == [date(2027, 1, 15), date(2027, 1, 10)]
+    assert list(plans["start_by"]) == [date(2027, 1, 12), date(2027, 1, 6)]
+    assert list(plans["due_time"]) == ["14:00", ""]
+    assert tabs["plans"].rows[0] == row
+    assert tabs["changes"].records[0]["changed_at"][:10] == str(model.current_time().date())
+
+
+@pytest.mark.parametrize("deadline, due_time, start_by, day, hour", [
+    ("20/1/2027", "", "2027-01-17", 15, "14:00"),
+    ("2027-01-20", "", "soon", 15, "14:00"),
+    ("2027-01-20", "2 pm", "2027-01-17", 20, ""),  # only the hour is broken
+    ("2027-01-20", 0.5, "2027-01-17", 20, ""),  # Google's way to write 12:00 as a number
+])
+def test_a_change_that_somebody_broke_by_hand_does_not_count(tabs, deadline, due_time, start_by,
+                                                             day, hour):
+    code = save_example_plan()
+    change_example_plan(code, 15, "14:00")
+    tabs["changes"].append_row([code, "", deadline, due_time, start_by])
+    plan = model.load_plans().iloc[0]
+    assert (plan["deadline"], plan["due_time"]) == (date(2027, 1, day), hour)
+
+
 def test_we_read_the_whole_sheet_at_once_and_again_only_after_a_new_row(tabs, monkeypatch):
     requests_sent = []
     read = PretendSheet.values_batch_get

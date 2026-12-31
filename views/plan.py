@@ -8,7 +8,7 @@ import streamlit as st
 import config
 import controller
 import model
-from views import common, memory, sign_in, times
+from views import change, common, memory, sign_in, times
 from views.common import count, say
 
 state = st.session_state
@@ -34,7 +34,7 @@ def save():
 
     try:
         common.add_estimate(plan, "plan")
-        plan["free_hours"] = times.free_hours_until(plan["deadline"])
+        plan["free_hours"] = times.free_hours(plan)
         plan.update(controller.recommend(
             plan["estimated_hours"], plan["factor_used"], plan["deadline"], plan["hours_per_day"],
             today, plan["free_hours"]))
@@ -131,7 +131,7 @@ def fill_in_free_hours():
     if state.plan_deadline is None:
         return say("Choose the deadline, and we fill this in from your calendar.")
 
-    free_hours = times.free_hours_until(state.plan_deadline)
+    free_hours = times.free_hours({"deadline": state.plan_deadline})
     if free_hours is None:
         return say("We can't read your calendar right now. Connect it again, or type the hours "
                    "yourself.")
@@ -333,6 +333,7 @@ def show_times(plan):
     times.warn_if_it_does_not_fit(plan)
     times.google_part([plan])
     times.show_events(plan)
+    change.change_task(plan)
 
 
 def show_report_later(plan):

@@ -32,11 +32,12 @@ def is_connected():
 def ask_to_sign_in():
     """The sign-in with Google. After it, we know when the user is busy.
 
-    So the tasks get new times that fit, except for the ones that are already in Google Calendar.
+    So the tasks get new times that fit. The times that are in Google Calendar already stay, and
+    so do the ones that the user chose by hand.
     """
     if sign_in.show_button():
         memory.remember("times", {plan_code: times for plan_code, times in my_times().items()
-                                  if plan_code in tasks_in_google()})
+                                  if plan_code in {*tasks_in_google(), *chosen_by_hand()}})
         replace_free_hours()
         st.rerun()
 
@@ -69,11 +70,20 @@ def busy_times():
     return events + [slot for slots in my_slots().values() for slot in slots]
 
 
-def free_hours_until(deadline):
-    """The user's free hours on every day until the deadline, or None if we don't know them."""
+def events_besides(task, slots):
+    """When there is no time for these time slots of a task: the user is busy with something else,
+    or it is after the hour of the deadline."""
+    events = [event for event in busy_times() if event not in slots]
+    return events + controller.after_deadline(task, model.current_time())
+
+
+def free_hours(task):
+    """The user's free hours on every day until the deadline of a task, or None if we don't know
+    them. A new task has no plan code and no time slots yet."""
     if my_events() is None:
         return None
-    return controller.free_hours_by_day(busy_times(), deadline, model.current_time())
+    events = events_besides(task, my_slots().get(task.get("plan_code"), []))
+    return controller.free_hours_by_day(events, task["deadline"], model.current_time())
 
 
 # ---------- The time slots of the user's tasks ----------
@@ -109,22 +119,47 @@ def first_times():
     return memory.recall("first_times") or {}
 
 
+def chosen_by_hand():
+    """The tasks with a work time that the user chose in place of ours: a dictionary with True for
+    each plan code. We don't look for other times for them by ourselves."""
+    return memory.recall("by_hand") or {}
+
+
 def find_slots(task):
     """Look for time to work on a task: from today on, or from the day and time of the user.
 
     We look in the user's calendar and between their other tasks. We remember the time slots, so
-    they stay the same if the calendar changes.
+    they stay the same if the calendar changes. If some are over, only the rest gets new ones.
     """
     now = model.current_time()
     plan_code = task["plan_code"]
+    old_slots = my_slots().get(plan_code, [])
+    # If all of them are over, there is still work to do, but we don't know how much. So we plan
+    # it all again.
+    to_replace = controller.slots_to_come(old_slots, now) or old_slots
+    done = [slot for slot in old_slots if slot not in to_replace]
+    rest = {**task, "expected_hours": task["expected_hours"] - controller.slot_hours(done)}
+
     first_day = first_days().get(plan_code, now.date().isoformat())
     first_time = first_times().get(plan_code, time(config.WORK_STARTS).isoformat())
-    old_slots = my_slots().get(plan_code, [])  # the new ones replace them
-    events = [event for event in busy_times() if event not in old_slots]
-    slots = controller.time_slots(task, date.fromisoformat(first_day), events,
+    slots = controller.time_slots(rest, date.fromisoformat(first_day),
+                                  events_besides(task, to_replace),
                                   knows_calendar=my_events() is not None, now=now,
                                   first_time=time.fromisoformat(first_time))
-    remember_slots(plan_code, slots)
+    remember_slots(plan_code, done + slots)
+    memory.remember("by_hand", without(plan_code, chosen_by_hand()))
+
+
+def plan_again(task):
+    """The deadline has changed, so the work that is still to come may need other times.
+
+    We look from the start of its next time slot on, or from today on if that is too late now.
+    """
+    plan_code = task["plan_code"]
+    to_come = controller.slots_to_come(my_slots().get(plan_code, []), model.current_time())
+    if to_come:
+        start_from(plan_code, to_come[0][0])
+    find_slots(task)
 
 
 def remember_slots(plan_code, slots):
@@ -132,10 +167,26 @@ def remember_slots(plan_code, slots):
     memory.remember("times", {**my_times(), plan_code: [as_texts(slot) for slot in slots]})
 
 
+def replace_slot(plan_code, old_slots, new_slot):
+    """Put a new time slot in place of an old one. The others stay as they are.
+
+    If none of the old ones is there, we have just planned the work again, so we change nothing.
+    """
+    slots = my_slots()[plan_code]
+    others = [slot for slot in slots if slot not in old_slots]
+    if len(others) < len(slots):
+        remember_slots(plan_code, sorted([*others, new_slot]))
+
+
 def slots_of(task):
-    """The time slots of a task. If this phone or computer has none yet, we look for them."""
-    if not my_slots().get(task["plan_code"]):
-        find_slots(task)
+    """The time slots of a task.
+
+    We look for new ones if this phone or computer has none yet, or if the user chose an earlier
+    deadline, maybe on another one.
+    """
+    slots = my_slots().get(task["plan_code"])
+    if not slots or controller.ends_too_late(slots, task, model.current_time()):
+        plan_again(task)
     return my_slots()[task["plan_code"]]
 
 
@@ -157,7 +208,7 @@ def forget_task(plan_code):
     if plan_code in tasks_in_google() and not sign_in.send_events(plan_code, []):
         state.google_problem = ("We can't reach Google Calendar right now. This task is still "
                                 "there, so please delete it yourself.")
-    for name in ["in_google", "times", "first_days", "first_times"]:
+    for name in ["in_google", "times", "first_days", "first_times", "by_hand"]:
         memory.remember(name, without(plan_code, memory.recall(name) or {}))
     if state.get("plan_result", {}).get("plan_code") == plan_code:
         del state.plan_result
@@ -211,8 +262,7 @@ def ask_first_time(task):
     if not slots:
         return
     first = slots[0]
-    events = [event for event in busy_times() if event != first]
-    choice = controller.slots_to_choose(first, events, now)
+    choice = controller.slots_to_choose(first, first[0].date(), events_besides(task, [first]), now)
     if len(choice) == 1:
         return  # there is no other free time on this day
 
@@ -235,10 +285,12 @@ def change_first_time(task, choice):
     """
     plan_code = task["plan_code"]
     new_slot = state[f"first_time_{plan_code}"]
-    other_slots = [slot for slot in my_slots()[plan_code] if slot not in choice]
-    remember_slots(plan_code, sorted([*other_slots, new_slot]))
-    # If we look for new time slots later, such as after the sign-in, we start from here again
-    start = new_slot[0]
+    replace_slot(plan_code, choice, new_slot)
+    start_from(plan_code, new_slot[0])
+
+
+def start_from(plan_code, start):
+    """If we look for new time slots later, such as after the sign-in, we start from here again."""
     memory.remember("first_days", {**first_days(), plan_code: start.date().isoformat()})
     memory.remember("first_times", {**first_times(), plan_code: start.time().isoformat()})
 
@@ -255,8 +307,10 @@ def warn_if_it_does_not_fit(task):
 def events_of(task):
     """What we put in the user's calendar: the time slots of a task to come, and its deadline."""
     name = common.task_name(task)
-    return controller.calendar_events(task, name, say("Deadline: {task}", task=name),
-                                      now=model.current_time())
+    deadline = say("Deadline: {task}", task=name)
+    if task.get("due_time"):
+        deadline = say("Deadline at {time}: {task}", time=task["due_time"], task=name)
+    return controller.calendar_events(task, name, deadline, now=model.current_time())
 
 
 def notes_of(task):
@@ -264,19 +318,24 @@ def notes_of(task):
     report_link = common.address(code=task["plan_code"])
     return "\n".join([
         say("Deadline: {date}. Plan code: {code}",
-            date=common.long_date(task["deadline"]), code=task["plan_code"]),
+            date=common.deadline_of(task), code=task["plan_code"]),
         say("When you finish, tell us how long it took: {link}",
             link=f"{config.APP_ADDRESS}/report?{urlencode(report_link)}"),
     ])
 
 
-def name_of(event):
-    """An event on our screens, such as Monday, January 4, 17:00 to 18:30."""
-    start, end = event["start"], event["end"]
-    if event["all_day"]:
-        return say("Deadline: {date}", date=common.long_date(start))
+def name_of_slot(slot):
+    """A time slot on our screens, such as Monday, January 4, 17:00 to 18:30."""
+    start, end = slot
     return say("{day}, {start} to {end}", day=common.long_date(start.date()),
                start=f"{start:%H:%M}", end=f"{end:%H:%M}")
+
+
+def name_of_event(task, event):
+    """An event of a task on our screens: one of its time slots or its deadline."""
+    if event["all_day"]:
+        return say("Deadline: {date}", date=common.deadline_of(task))
+    return name_of_slot((event["start"], event["end"]))
 
 
 def tasks_in_google():
@@ -286,7 +345,8 @@ def tasks_in_google():
 
 def should_be_in_google(task):
     """The list for one task: its time slots and its deadline, as texts."""
-    return [*my_times()[task["plan_code"]], task["deadline"].isoformat()]
+    deadline = f"{task['deadline']} {task.get('due_time', '')}".strip()  # 2027-01-10 14:00
+    return [*my_times()[task["plan_code"]], deadline]
 
 
 def put_in_google(task):
@@ -351,12 +411,13 @@ def show_events(task):
     if not work:
         return
     if sign_in.permission():
-        st.write("\n".join(f"- {name_of(event)}" for event in events))
+        st.write("\n".join(f"- {name_of_event(task, event)}" for event in events))
         return
 
     st.write(say("**Without a sign-in:** tap a time or the deadline to add it to Google Calendar."))
     for event in work[:config.SLOTS_SHOWN] + deadline:
-        st.link_button(name_of(event), controller.google_calendar_link(event, notes_of(task)),
+        st.link_button(name_of_event(task, event),
+                       controller.google_calendar_link(event, notes_of(task)),
                        icon=CALENDAR_ICON, width="stretch")
     if len(work) > config.SLOTS_SHOWN:
         st.caption(say("Later, the next times appear on the screen **Calendar**."))

@@ -69,6 +69,7 @@ TEXTS = {
     "You are not signed in yet. Try again, and if no window opens, allow this site to open one.":
         "עוד לא נכנסתם. נסו שוב, ואם לא נפתח חלון, אפשרו לאתר הזה לפתוח חלונות.",
     "Deadline: {task}": "הגשה: {task}",
+    "Deadline at {time}: {task}": "הגשה בשעה {time}: {task}",
     "Add it all to my Google Calendar": "הוספת הכול ליומן Google שלי",
     "✅ Your work times and deadlines are in your Google Calendar, in the new calendar **StartBy**. "
     "When you choose another day or time here, report your time or delete a task, they change there "
@@ -88,6 +89,20 @@ TEXTS = {
     "Later, the next times appear on the screen **Calendar**.":
         "הזמנים הבאים יופיעו בהמשך במסך **יומן**.",
     "Add them all to Apple Calendar": "הוספת כולם ללוח השנה של Apple",
+
+    # Change a task
+    "Change the deadline or a work time": "שינוי מועד ההגשה או זמן עבודה",
+    "What do you want to change?": "מה אתם רוצים לשנות?",
+    "Choose from the list": "בחרו מהרשימה",
+    "What is the new deadline?": "מה מועד ההגשה החדש?",
+    "At what time? You can leave this empty.": "באיזו שעה? אפשר להשאיר ריק.",
+    "We also fit the work times to the new deadline.": "נתאים גם את זמני העבודה למועד החדש.",
+    "The new deadline is saved.": "מועד ההגשה החדש נשמר.",
+    "On which day?": "באיזה יום?",
+    "There is no free time for {hours} on this day. Choose another day.":
+        "ביום הזה אין זמן פנוי של {hours}. בחרו יום אחר.",
+    "If you added it to Google Calendar or Apple Calendar yourself, change it there too.":
+        "אם הוספתם אותה בעצמכם ליומן Google או ללוח השנה של Apple, שנו אותה גם שם.",
 
     # Task types
     "Programming assignment": "מטלת תכנות",
@@ -336,6 +351,7 @@ TEXTS = {
     f"Enter a number of hours from {config.MIN_HOURS_PER_DAY} to {config.MAX_HOURS_PER_DAY}.":
         f"הזינו מספר שעות בין {config.MIN_HOURS_PER_DAY} ל-{config.MAX_HOURS_PER_DAY}.",
     "Choose a deadline.": "בחרו תאריך הגשה.",
+    "This time is already over. Choose a later one.": "השעה הזאת כבר עברה. בחרו שעה מאוחרת יותר.",
     "The deadline has already passed. Choose today or a later day.":
         "התאריך הזה כבר עבר. בחרו את היום או תאריך מאוחר יותר.",
     "We can't find this plan code. Check it and try again.":

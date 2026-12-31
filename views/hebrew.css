@@ -1,6 +1,6 @@
 /* Hebrew goes from right to left. Streamlit is made for left to right, so we turn some parts. */
 
-.stMainBlockContainer, [data-testid="stPopoverBody"] {
+.stMainBlockContainer, [data-testid="stPopoverBody"], [data-testid="stToast"] {
     direction: rtl;
 }
 
@@ -19,12 +19,12 @@
     transform: scaleX(-1);
 }
 
-/* Charts and dates stay left to right. The date starts at the right side of its field. */
-.stVegaLiteChart, .stDateInput [role="group"] {
+/* Charts, dates and times stay left to right. A date or a time is at the right side of its field. */
+.stVegaLiteChart, .stDateInput [role="group"], .stTimeInput [role="group"] {
     direction: ltr;
 }
 
-.stDateInput [role="group"] {
+.stDateInput [role="group"], .stTimeInput [role="group"] {
     justify-content: flex-end;
 }
 

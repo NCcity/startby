@@ -222,6 +222,13 @@ def days_left(deadline, today):
     return max(days, 1)  # a task that is due today still has today
 
 
+def due_moment(task, now):
+    """The last moment to submit a task: the hour of its deadline, or the end of that day."""
+    if task.get("due_time"):
+        return datetime.combine(task["deadline"], time.fromisoformat(task["due_time"]), now.tzinfo)
+    return datetime.combine(task["deadline"] + timedelta(days=1), time(), now.tzinfo)
+
+
 def catch_up_hours(expected, deadline, today):
     """Hours per day needed when the start date has already passed."""
     return round(expected / days_left(deadline, today), config.ROUNDING_DIGITS)
@@ -308,10 +315,14 @@ def calendar_day(tasks, day):
 
 
 def calendar_weeks(tasks, today):
-    """The weeks from today to the last deadline. A week is a list of seven days from Sunday."""
+    """The weeks from today to the last deadline. A week is a list of seven days from Sunday.
+
+    A late task can have work after its deadline, so we look at the last day of the work too.
+    """
     sunday = today - timedelta(days=(today.weekday() + 1) % 7)
-    last_deadline = max(task["deadline"] for task in tasks)
-    weeks_needed = max((last_deadline - sunday).days // 7 + 1, 1)  # this week is always there
+    days = [task["deadline"] for task in tasks]
+    days += [end.date() for task in tasks for start, end in task["slots"]]
+    weeks_needed = max((max(days) - sunday).days // 7 + 1, 1)  # this week is always there
 
     weeks = []
     for week_number in range(min(weeks_needed, config.CALENDAR_WEEKS)):
@@ -323,8 +334,11 @@ def calendar_weeks(tasks, today):
 # ---------- Time slots for the work ----------
 
 def work_by_day(task, first_day, free_hours, knows_calendar):
-    """How many hours to work on each day from the first day on: a dictionary."""
-    days = [day for day in free_hours if day >= first_day]
+    """How many hours to work on each day from the first day on: a dictionary.
+
+    After a change of the deadline, the first day can be too late for it. Then we start today.
+    """
+    days = [day for day in free_hours if day >= first_day] or list(free_hours)
     hours_left = math.ceil(round(task["expected_hours"] * 2, config.ROUNDING_DIGITS)) / 2
 
     # If the user's hours a day are not enough to finish in time, we try half an hour more, and
@@ -361,16 +375,42 @@ def best_slot(day, best_time, hours, events, now):
                key=lambda slot: abs(slot[0] - best_start), default=None)
 
 
-def slots_to_choose(slot, events, now):
-    """The free time slots that the user can choose from, in place of this one.
+def slots_to_choose(slot, day, events, now):
+    """The free time slots on this day that the user can choose from, in place of this one.
 
-    They are on the same day and just as long. The one that we have now is always there too.
+    They are just as long. If the one that we have now is on this day, it is always there too.
     """
-    choice = []
-    for start, end in free_slots(slot[0].date(), slot_hours([slot]), events, now):
-        if not choice or start - choice[-1][0] >= timedelta(minutes=config.CHOICE_MINUTES):
+    choice = [slot] if slot[0].date() == day else []
+    last_start = None
+    for start, end in free_slots(day, slot_hours([slot]), events, now):
+        if last_start is None or start - last_start >= timedelta(minutes=config.CHOICE_MINUTES):
             choice.append((start, end))
-    return sorted({slot, *choice})
+            last_start = start
+    return sorted(set(choice))
+
+
+def on_day(slot, day):
+    """A time slot at the same time on another day."""
+    start, end = slot
+    later = day - start.date()
+    return start + later, end + later
+
+
+def after_deadline(task, now):
+    """The time from the hour of the deadline to the end of that day, so no work gets there.
+
+    It is a list with one event, like the ones in the user's calendar. If the deadline is over,
+    the list is empty, because then all the work comes after it.
+    """
+    due = due_moment(task, now)
+    end_of_day = datetime.combine(task["deadline"] + timedelta(days=1), time(), now.tzinfo)
+    return [(due, end_of_day)] if due > now else []
+
+
+def ends_too_late(slots, task, now):
+    """Is some of the work planned for after the deadline, although it is still to come?"""
+    due = due_moment(task, now)
+    return due > now and any(end > due for start, end in slots)
 
 
 def time_slots(task, first_day, events, knows_calendar, now, first_time=time(config.WORK_STARTS)):
@@ -506,6 +546,15 @@ def hours_problem(hours, smallest, largest):
 def without_empty(problems):
     """Keep only the fields that have a problem."""
     return {field: message for field, message in problems.items() if message}
+
+
+def deadline_problem(task, now):
+    """A message if this can't be the new deadline of a task, otherwise None."""
+    if task["deadline"] is None:
+        return "Choose a deadline."
+    if due_moment(task, now) <= now:
+        return "This time is already over. Choose a later one."
+    return None
 
 
 def validate_plan(plan, known_types, known_courses, today=None):

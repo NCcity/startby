@@ -108,6 +108,12 @@ def task_name(plan):
     return f"{type_names().get(plan['type_id'], '')}, {course_names().get(plan['course_id'], '')}"
 
 
+def deadline_of(task):
+    """The deadline of a task, such as Sunday, January 10. If we know the hour, it is there too."""
+    day = long_date(task["deadline"])
+    return f"{day}, {task['due_time']}" if task.get("due_time") else day
+
+
 def plans_and_reports():
     """The plans and reports that count now, in normal mode or in test mode."""
     plans = controller.rows_that_count(model.load_plans(), state.test_mode)

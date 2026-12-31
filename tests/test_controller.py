@@ -409,6 +409,12 @@ def test_the_weeks_go_from_this_sunday_to_the_last_deadline():
     assert all(len(week) == 7 for week in weeks)
 
 
+def test_the_weeks_also_show_work_after_the_deadline():
+    task = {**make_calendar_plan(), "slots": [make_event("2027-01-19 17:00", "2027-01-19 18:30")]}
+    weeks = controller.calendar_weeks([task], today=date(2027, 1, 12))
+    assert [week[0]["date"] for week in weeks] == [JAN_10, date(2027, 1, 17)]
+
+
 def test_a_far_deadline_does_not_make_the_calendar_too_long():
     tasks = make_calendar(make_calendar_plan(deadline=date(2027, 12, 31)))
     weeks = controller.calendar_weeks(tasks, today=date(2027, 1, 1))
@@ -475,9 +481,23 @@ def test_the_first_day_starts_close_to_the_time_that_the_user_chose(events, firs
 def test_the_user_can_choose_from_the_free_times_of_the_day(now, slot, events, starts):
     slot, *events = [make_event(f"2027-01-04 {start}", f"2027-01-04 {end}")
                      for start, end in [slot, *events]]
-    choice = controller.slots_to_choose(slot, events, israel_time(f"2027-01-04 {now}"))
+    choice = controller.slots_to_choose(slot, date(2027, 1, 4), events,
+                                        israel_time(f"2027-01-04 {now}"))
     assert [f"{start:%H:%M}" for start, end in choice] == starts
     assert {end - start for start, end in choice} == {slot[1] - slot[0]}  # all just as long
+
+
+def test_a_work_time_can_move_to_the_free_times_of_another_day():
+    lecture = make_event("2027-01-08 09:30", "2027-01-08 20:00")
+    choice = controller.slots_to_choose(SLOT, date(2027, 1, 8), [lecture], JAN_4_MORNING)
+    assert choice == [make_event("2027-01-08 20:30", "2027-01-08 22:00")]
+
+
+def test_a_time_slot_on_another_day_has_the_same_hours():
+    assert controller.on_day(SLOT, JAN_4) == make_event("2027-01-04 17:00", "2027-01-04 18:30")
+    # In summer the clock in Israel is an hour ahead, and it is still 17:00
+    assert controller.on_day(SLOT, date(2027, 7, 1)) == make_event("2027-07-01 17:00",
+                                                                   "2027-07-01 18:30")
 
 
 def test_the_hours_stay_the_same_next_to_another_task():
@@ -501,6 +521,12 @@ def test_nobody_works_more_than_12_hours_on_one_day():
 @pytest.mark.parametrize("day", ["10", "12"])
 def test_on_the_deadline_and_after_it_the_work_is_today(day):
     assert show_slots(make_calendar_plan(), f"2027-01-{day} 09:00") == [f"{day}/01 16:00 to 22:00"]
+
+
+def test_if_the_first_day_is_too_late_for_the_deadline_the_work_starts_today():
+    task = make_calendar_plan(expected_hours=3)
+    assert show_slots(task, "2027-01-05 07:00", first_day=date(2027, 1, 12)) == [
+        "05/01 17:00 to 18:30", "06/01 17:00 to 18:30"]
 
 
 def test_late_in_the_evening_the_work_starts_tomorrow():
@@ -544,6 +570,49 @@ def test_a_time_slot_that_is_over_leaves_the_list():
         SLOT, NEXT_SLOT]
     assert controller.slots_to_come([SLOT, NEXT_SLOT], israel_time("2027-01-06 18:30")) == [
         NEXT_SLOT]
+
+
+# ---------- The hour of the deadline ----------
+
+@pytest.mark.parametrize("hour, due", [
+    ({"due_time": "14:00"}, "2027-01-10 14:00"),
+    ({"due_time": ""}, "2027-01-11 00:00"),
+    ({}, "2027-01-11 00:00"),  # a new plan has no such field yet
+])
+def test_a_task_is_due_at_its_hour_or_at_the_end_of_the_day(hour, due):
+    assert controller.due_moment(make_calendar_plan(**hour), JAN_4_MORNING) == israel_time(due)
+
+
+def test_no_work_is_planned_after_the_hour_of_the_deadline():
+    task = make_calendar_plan(expected_hours=3, due_time="14:00")
+    events = controller.after_deadline(task, israel_time("2027-01-10 07:00"))
+    assert show_slots(task, "2027-01-10 07:00", events=events) == ["10/01 10:30 to 13:30"]
+    # When it is over, the work can only come after it
+    assert controller.after_deadline(task, israel_time("2027-01-10 14:00")) == []
+
+
+@pytest.mark.parametrize("now, deadline, due_time, is_too_late", [
+    ("2027-01-04 07:00", "2027-01-07", "", False),
+    ("2027-01-04 07:00", "2027-01-07", "20:30", False),  # NEXT_SLOT ends just in time
+    ("2027-01-04 07:00", "2027-01-07", "20:00", True),
+    ("2027-01-04 07:00", "2027-01-06", "", True),
+    ("2027-01-07 07:00", "2027-01-06", "", False),  # after the deadline all the work is late
+])
+def test_we_notice_if_the_work_is_planned_for_after_the_deadline(now, deadline, due_time,
+                                                                 is_too_late):
+    task = make_calendar_plan(deadline=date.fromisoformat(deadline), due_time=due_time)
+    slots = [SLOT, NEXT_SLOT]
+    assert controller.ends_too_late(slots, task, israel_time(now)) == is_too_late
+
+
+@pytest.mark.parametrize("deadline, due_time, is_fine", [
+    (JAN_5, "", True), (JAN_4, "", True), (JAN_4, "14:01", True), (JAN_4, "14:00", False),
+    (None, "", False), (None, "14:01", False),
+])
+def test_a_new_deadline_has_a_day_and_is_still_to_come(deadline, due_time, is_fine):
+    task = make_calendar_plan(deadline=deadline, due_time=due_time)
+    problem = controller.deadline_problem(task, israel_time("2027-01-04 14:00"))
+    assert (problem is None) == is_fine
 
 
 # ---------- Google Calendar and Apple Calendar ----------

@@ -1,6 +1,6 @@
 """MODEL: the data of StartBy.
 
-Reads and adds rows in a private Google Sheet with four tabs, reads the list of
+Reads and adds rows in a private Google Sheet with five tabs, reads the list of
 courses, asks Google's AI about an assignment, and reads a calendar through its link.
 Only this file and google_account.py talk to Google and Apple. They do not
 calculate recommendations.
@@ -28,9 +28,9 @@ from PIL import Image, ImageOps
 
 import config
 
-# The four tables in the sheet and their fields. Each table is one tab.
+# The five tables in the sheet and their fields. Each table is one tab.
 # plans.type_id refers to task_types, plans.course_id refers to the courses in
-# data/courses.csv, and reports.plan_code and deleted.plan_code refer to plans.
+# data/courses.csv, and the plan_code in the last three tables refers to plans.
 # Add new fields only at the end of a list.
 TABLES = {
     "task_types": ["type_id", "name", "start_factor"],
@@ -39,6 +39,8 @@ TABLES = {
               "is_retro", "own_hours", "source", "calendar_code"],
     "reports": ["report_id", "submitted_at", "plan_code", "actual_hours", "on_time", "source"],
     "deleted": ["plan_code", "deleted_at"],  # the plans that a user deleted
+    # The plans that got another deadline. due_time is its hour, such as 14:00, if we know it
+    "changes": ["plan_code", "changed_at", "deadline", "due_time", "start_by"],
 }
 
 # The rows we write ourselves when a tab is new
@@ -194,13 +196,13 @@ def load_courses():
 
 
 def load_plans():
-    """All plans that nobody deleted.
+    """All plans that nobody deleted, with the last deadline that the user chose.
 
     Skips rows with impossible hours, in case someone edited the sheet by hand.
     """
     plans = to_numbers(read_table("plans"), ["estimated_hours", "factor_used", "expected_hours",
                                              "hours_per_day", "own_hours"])
-    plans = to_dates(plans, ["deadline", "start_by"])
+    plans = with_changes(to_dates(plans, ["deadline", "start_by"]))
     plans["created_at"] = to_israel_time(plans["created_at"])
 
     # The first task of a calendar has no calendar code. The calendar gets the task's plan code.
@@ -211,6 +213,24 @@ def load_plans():
                                                 config.MAX_ESTIMATED_HOURS)
     is_deleted = plans["plan_code"].isin(deleted_plans())
     return plans[possible & ~is_deleted]
+
+
+def with_changes(plans):
+    """The same plans, but if the user changed a deadline, the last change counts.
+
+    The field due_time is the hour of the deadline, or an empty text if we don't know it.
+    """
+    changes = to_dates(read_table("changes"), ["deadline", "start_by"])
+    hours = pd.to_datetime(changes["due_time"].astype(str), format="%H:%M", errors="coerce")
+    changes["due_time"] = hours.dt.strftime("%H:%M").fillna("")
+    changes = changes.dropna(subset=["deadline", "start_by"]).set_index("plan_code")
+
+    plans["due_time"] = ""
+    for field in ["deadline", "due_time", "start_by"]:
+        new = changes[field].to_dict()  # after many changes, a dictionary keeps the last one
+        plans[field] = [new.get(plan_code, old)
+                        for plan_code, old in zip(plans["plan_code"], plans[field])]
+    return plans
 
 
 def deleted_plans():
@@ -507,6 +527,11 @@ def new_plan_code():
 def save_plan(plan):
     """Save a plan that the controller has already checked."""
     append_row("plans", plan)
+
+
+def change_deadline(task):
+    """Save the new deadline of a task, and its new start_by. The row in plans stays as it was."""
+    append_row("changes", {**task, "changed_at": current_time()})
 
 
 def delete_plan(plan_code):
