@@ -12,6 +12,8 @@ Our final project for the course Computational Thinking and Programming.
 If nobody opens the app for 12 hours, it goes to sleep. Click **Yes, get this app back up!** to
 wake it.
 
+To test it, go through our five [test scenarios](docs/test_scenarios.md). They need no account.
+
 ## The files
 
 | File | Part | What it does |
