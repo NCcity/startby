@@ -95,45 +95,45 @@ def save_deadline(task, day, hour):
 
 # ---------- Another work time ----------
 
-def free_times(task, slot, day):
-    """The free times on this day for one piece of the work."""
-    return controller.slots_to_choose(slot, day, times.events_besides(task, [slot]),
-                                      model.current_time())
-
-
 def ask_new_time(task, slot):
     """Another day or another time for one piece of the work. We only offer times that are free."""
+    plan_code = task["plan_code"]
     now = model.current_time()
     last_day = task["deadline"]
     if controller.due_moment(task, now) <= now:  # the task is late, so every day is fine
         last_day = now.date() + timedelta(days=config.MAX_DEADLINE_DAYS)
-    key = f"{task['plan_code']}_{slot[0]:%m%d%H%M}"  # every work time has its own fields
-    day_key, time_key = f"new_day_{key}", f"new_time_{key}"
-    day = st.date_input(say("On which day?"), value=slot[0].date(), min_value=now.date(),
-                        max_value=last_day, format="DD/MM/YYYY", key=day_key)
 
-    choice = free_times(task, slot, day)
-    if not choice:
-        st.write(say("There is no free time for {hours} on this day. Choose another day.",
-                     hours=common.count(controller.slot_hours([slot]), "hour")))
-        return
-    state[time_key] = slot if slot in choice else None
+    # In every run, the two fields show when this piece of the work is now
+    state[f"moving_{plan_code}"] = slot
+    day_key, time_key = f"new_day_{plan_code}", f"new_time_{plan_code}"
+    state[day_key], state[time_key] = slot[0].date(), slot
+    st.date_input(say("On which day?"), value=None, min_value=now.date(), max_value=last_day,
+                  format="DD/MM/YYYY", key=day_key, on_change=lambda: move(task))
+    choice = controller.slots_to_choose(slot, times.events_besides(task, [slot]), now)
     st.pills(say("At what time?"), choice, format_func=lambda slot: f"{slot[0]:%H:%M}",
-             key=time_key, size="large",
-             on_change=lambda: move(task, slot, choice, state[time_key], state[day_key]))
+             key=time_key, required=True, size="large", on_change=lambda: move(task))
 
 
-def move(task, old_slot, choice, new_slot, day):
-    """Runs when the user taps on another time. The rest of the work stays where it is."""
-    if new_slot is None:
-        return  # they tapped on the time that we have now
-    if new_slot[0].date() != day:
-        # They have just typed another day, so this is still a time of the day before
-        new_slot = controller.on_day(new_slot, day)
-        if new_slot not in free_times(task, old_slot, day):
-            return  # now they see the free times of the new day
+def move(task):
+    """Runs when the user chooses another day or another time for one piece of the work.
+
+    On another day it keeps its time, or gets the free time that is closest to it. The rest of the
+    work stays where it is.
+    """
     plan_code = task["plan_code"]
-    # After two quick taps, the time of the first one is there already. It is one of the choice
-    times.replace_slot(plan_code, [old_slot, *choice], new_slot)
+    old_slot = state[f"moving_{plan_code}"]
+    day, start = state[f"new_day_{plan_code}"], state[f"new_time_{plan_code}"][0]
+    if day is None:
+        return  # they emptied the field, so it gets its day back
+    hours = controller.slot_hours([old_slot])
+    new_slot = controller.best_slot(day, start.time(), hours,
+                                    times.events_besides(task, [old_slot]), model.current_time())
+    if new_slot is None:
+        st.toast(say("There is no free time for {hours} on {date}. Choose another day.",
+                     hours=common.count(hours, "hour"), date=common.long_date(day)),
+                 icon="📅", duration="long")
+        return
+    times.replace_slot(plan_code, [old_slot], new_slot)
     memory.remember("by_hand", {**times.chosen_by_hand(), plan_code: True})
+    state[f"moving_{plan_code}"] = new_slot  # the next tap can come before the screen is new
     state[f"change_{plan_code}"] = new_slot[0].isoformat()  # the list has it under its new time

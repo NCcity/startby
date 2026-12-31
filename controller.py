@@ -375,25 +375,16 @@ def best_slot(day, best_time, hours, events, now):
                key=lambda slot: abs(slot[0] - best_start), default=None)
 
 
-def slots_to_choose(slot, day, events, now):
-    """The free time slots on this day that the user can choose from, in place of this one.
+def slots_to_choose(slot, events, now):
+    """The free time slots that the user can choose from, in place of this one.
 
-    They are just as long. If the one that we have now is on this day, it is always there too.
+    They are on the same day and just as long. The one that we have now is always there too.
     """
-    choice = [slot] if slot[0].date() == day else []
-    last_start = None
-    for start, end in free_slots(day, slot_hours([slot]), events, now):
-        if last_start is None or start - last_start >= timedelta(minutes=config.CHOICE_MINUTES):
+    choice = []
+    for start, end in free_slots(slot[0].date(), slot_hours([slot]), events, now):
+        if not choice or start - choice[-1][0] >= timedelta(minutes=config.CHOICE_MINUTES):
             choice.append((start, end))
-            last_start = start
-    return sorted(set(choice))
-
-
-def on_day(slot, day):
-    """A time slot at the same time on another day."""
-    start, end = slot
-    later = day - start.date()
-    return start + later, end + later
+    return sorted({slot, *choice})
 
 
 def after_deadline(task, now):

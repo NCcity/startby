@@ -262,7 +262,7 @@ def ask_first_time(task):
     if not slots:
         return
     first = slots[0]
-    choice = controller.slots_to_choose(first, first[0].date(), events_besides(task, [first]), now)
+    choice = controller.slots_to_choose(first, events_besides(task, [first]), now)
     if len(choice) == 1:
         return  # there is no other free time on this day
 

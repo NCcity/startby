@@ -67,10 +67,11 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    looks for time again later, such as after the sign-in, the work still begins on that day, as
    close to the chosen time as possible.
 6. **Changes.** The user can give a task another deadline, also with its hour, and move every time
-   slot to another free time. After another deadline, the app calculates the start date again, and
-   looks for new time slots for the work that is still to come. If the user chose a time slot by
-   hand, they all stay, as long as they end before the new deadline. If the deadline has an hour,
-   new time slots end at least half an hour before it.
+   slot to another day or time. On another day it keeps its time if that is free, and otherwise it
+   gets the free time that is closest to it. After another deadline, the app calculates the start
+   date again, and looks for new time slots for the work that is still to come. If the user chose a
+   time slot by hand, they all stay, as long as they end before the new deadline. If the deadline
+   has an hour, new time slots end at least half an hour before it.
 7. **From here to the user's calendar.** After the sign-in with Google, one button puts all the
    time slots and the deadline in a new calendar with the name StartBy. If the user then chooses
    another day or time, reports their time or deletes the task, they change there too. Without the

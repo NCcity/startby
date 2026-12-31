@@ -1252,13 +1252,12 @@ def open_work_time(app, tabs, number):
     """Choose a work time of the first task, such as number 2. We get its field with the day."""
     start, end = app.session_state["memory"]["times"][plan_code_of(tabs)][number - 1]
     things_to_change(app, tabs).select(start).run()
-    return next(field for field in app.date_input if field.key.startswith("new_day"))
+    return app.date_input(key=f"new_day_{plan_code_of(tabs)}")
 
 
 def free_times(app, tabs):
-    """The free times on this day, or None if there are none."""
-    key = f"new_time_{plan_code_of(tabs)}"
-    return next((question for question in app.pills if question.key.startswith(key)), None)
+    """The buttons with the free times on the day of this work time."""
+    return app.pills(key=f"new_time_{plan_code_of(tabs)}")
 
 
 def all_times(app):
@@ -1398,13 +1397,9 @@ def test_the_user_can_move_one_work_time(tabs, screen):
     day = open_work_time(app, tabs, 2)
     assert (day.value, day.min, day.max) == (date(2027, 1, 5), date(2027, 1, 4), date(2027, 2, 3))
     assert free_times(app, tabs).options == [f"{hour:02}:00" for hour in range(8, 21)]
-    before = all_times(app)
-    free_times(app, tabs).set_value(None).run()  # a tap on the time that we have now
-    assert not app.exception and all_times(app) == before
+    day.set_value(date(2027, 1, 9)).run()
+    assert "Saturday, January 9, 17:00 to 18:30" in all_times(app)  # it is still at 17:00
     assert free_times(app, tabs).value[0].hour == 17
-    open_work_time(app, tabs, 2).set_value(date(2027, 1, 9)).run()
-    assert free_times(app, tabs).value is None  # they have not chosen a time yet
-    assert "Tuesday, January 5, 17:00 to 18:30" in all_times(app)
 
     free_times(app, tabs).select("10:00").run()
     new = "Saturday, January 9, 10:00 to 11:30"
@@ -1414,31 +1409,45 @@ def test_the_user_can_move_one_work_time(tabs, screen):
     assert free_times(app, tabs).value[0].hour == 10  # and it is still open
     assert new in all_times(open_app("my_calendar"))  # the next visit
 
+    day = app.date_input(key=day.key).set_value(None).run().date_input(key=day.key)
+    assert day.value == date(2027, 1, 9) and new in all_times(app)  # they emptied the field
 
-def test_a_tap_right_after_typing_another_day_counts_for_the_new_day(tabs, own_calendar):
+
+def test_only_the_work_time_from_the_list_moves(tabs):
+    app = plan_a_task(open_app())
+    open_work_time(app, tabs, 2)
+    open_work_time(app, tabs, 1)
+    free_times(app, tabs).select("18:00").run()  # the time from before does not count as busy
+    assert time_buttons(app) == ["18:00 to 19:30", "17:00 to 18:30", "17:00 to 18:00"]
+
+
+def test_on_another_day_the_work_gets_the_closest_free_time(tabs, own_calendar):
     app = plan_a_task(connect_calendar(open_app()))
-    before = all_times(app)
-    assert before[0] == "Tuesday, January 5, 17:00 to 18:30"
-    # Now the new day and a time of January 5 come together. On January 4 the user has a shift
-    open_work_time(app, tabs, 1).set_value(date(2027, 1, 4))
-    free_times(app, tabs).select("14:00").run()
-    assert all_times(app) == before
+    assert all_times(app)[0] == "Tuesday, January 5, 17:00 to 18:30"
+    open_work_time(app, tabs, 1).set_value(date(2027, 1, 4)).run()  # with a shift until 19:00
+    assert all_times(app)[0] == "Monday, January 4, 19:30 to 21:00"
     assert free_times(app, tabs).options == ["08:00", "09:00", "10:00", "19:30", "20:30"]
-    app.date_input[-1].set_value(date(2027, 1, 9))
+
+
+def test_another_day_and_another_time_can_come_together(tabs):
+    # The browser sends a day that the user typed only when they tap on something else
+    app = plan_a_task(open_app())
+    open_work_time(app, tabs, 1).set_value(date(2027, 1, 9))
     free_times(app, tabs).select("10:00").run()
-    assert "Saturday, January 9, 10:00 to 11:30" in all_times(app)
-    assert "Tuesday, January 5, 17:00 to 18:30" not in all_times(app)
+    assert "Saturday, January 9, 10:00 to 11:30" in all_times(app) and len(time_buttons(app)) == 3
 
 
-def test_after_two_quick_taps_on_a_new_time_only_the_last_one_counts(tabs, monkeypatch):
+def test_a_second_tap_before_the_screen_is_new_counts_too(tabs, monkeypatch):
     app = plan_a_task(open_app())
     move = change.move
 
-    def tap_again(task, old_slot, choice, new_slot, day):  # before the screen is new
-        move(task, old_slot, choice, new_slot, day)
-        move(task, old_slot, choice, choice[0], day)
+    def tap_twice(task):
+        move(task)
+        eight = datetime(2027, 1, 5, 8, tzinfo=ZoneInfo("Asia/Jerusalem"))
+        change.state[f"new_time_{task['plan_code']}"] = (eight, eight + timedelta(hours=1.5))
+        move(task)
 
-    monkeypatch.setattr(change, "move", tap_again)
+    monkeypatch.setattr(change, "move", tap_twice)
     open_work_time(app, tabs, 2)
     free_times(app, tabs).select("12:00").run()
     assert time_buttons(app) == ["17:00 to 18:30", "08:00 to 09:30", "17:00 to 18:00"]
@@ -1448,10 +1457,10 @@ def test_a_tap_on_a_time_that_is_gone_adds_no_work(tabs, monkeypatch):
     app = plan_a_task(open_app())
     move = change.move
 
-    def plan_again_and_move(task, *tap):  # the user has just changed the first day too
+    def plan_again_and_move(task):  # the user has just changed the first day too
         times.start_from(task["plan_code"], datetime(2027, 1, 10, 17))
         times.find_slots(task)
-        move(task, *tap)
+        move(task)
 
     monkeypatch.setattr(change, "move", plan_again_and_move)
     open_work_time(app, tabs, 2)
@@ -1463,9 +1472,16 @@ def test_a_day_without_free_time_gets_a_message(tabs, own_calendar, monkeypatch)
     app = plan_a_task(connect_calendar(open_app()))
     a_day = tuple(datetime(2027, 1, day, tzinfo=ZoneInfo("Asia/Jerusalem")) for day in (9, 10))
     monkeypatch.setattr(model, "busy_times", lambda link: [a_day])
-    open_work_time(app, tabs, 1).set_value(date(2027, 1, 9)).run()
-    assert "There is no free time for 1.5 hours on this day" in all_text(app)
-    assert free_times(app, tabs) is None
+    before = all_times(app)
+    day = open_work_time(app, tabs, 1).set_value(date(2027, 1, 9))
+    app.run()
+    assert app.toast[0].value == ("There is no free time for 1.5 hours on Saturday, January 9. "
+                                  "Choose another day.")
+    assert all_times(app) == before
+    assert app.date_input(key=day.key).value == date(2027, 1, 5)  # the work is still there
+    press(app, "עברית")
+    app.date_input(key=day.key).set_value(date(2027, 1, 9)).run()
+    assert "ביום שבת, 9 בינואר" in app.toast[0].value and not english_words(app)
 
 
 def test_the_work_of_a_late_task_can_move_to_any_day(tabs, monkeypatch):
@@ -1490,6 +1506,7 @@ def test_a_new_deadline_and_a_moved_time_change_in_google_too(tabs, google):
     assert "Deadline at 16:00" in str(google.events["ours@example.com"])
 
     open_work_time(app, tabs, 1).set_value(date(2027, 1, 9)).run()
+    assert google.our_events()[-1] == "2027-01-09T17:00" and len(google.our_events()) == 3
     free_times(app, tabs).select("10:00").run()
     assert google.our_events()[-1] == "2027-01-09T10:00" and len(google.our_events()) == 3
 

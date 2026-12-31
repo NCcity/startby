@@ -481,23 +481,9 @@ def test_the_first_day_starts_close_to_the_time_that_the_user_chose(events, firs
 def test_the_user_can_choose_from_the_free_times_of_the_day(now, slot, events, starts):
     slot, *events = [make_event(f"2027-01-04 {start}", f"2027-01-04 {end}")
                      for start, end in [slot, *events]]
-    choice = controller.slots_to_choose(slot, date(2027, 1, 4), events,
-                                        israel_time(f"2027-01-04 {now}"))
+    choice = controller.slots_to_choose(slot, events, israel_time(f"2027-01-04 {now}"))
     assert [f"{start:%H:%M}" for start, end in choice] == starts
     assert {end - start for start, end in choice} == {slot[1] - slot[0]}  # all just as long
-
-
-def test_a_work_time_can_move_to_the_free_times_of_another_day():
-    lecture = make_event("2027-01-08 09:30", "2027-01-08 20:00")
-    choice = controller.slots_to_choose(SLOT, date(2027, 1, 8), [lecture], JAN_4_MORNING)
-    assert choice == [make_event("2027-01-08 20:30", "2027-01-08 22:00")]
-
-
-def test_a_time_slot_on_another_day_has_the_same_hours():
-    assert controller.on_day(SLOT, JAN_4) == make_event("2027-01-04 17:00", "2027-01-04 18:30")
-    # In summer the clock in Israel is an hour ahead, and it is still 17:00
-    assert controller.on_day(SLOT, date(2027, 7, 1)) == make_event("2027-07-01 17:00",
-                                                                   "2027-07-01 18:30")
 
 
 def test_the_hours_stay_the_same_next_to_another_task():

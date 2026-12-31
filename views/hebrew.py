@@ -99,8 +99,8 @@ TEXTS = {
     "We also fit the work times to the new deadline.": "נתאים גם את זמני העבודה למועד החדש.",
     "The new deadline is saved.": "מועד ההגשה החדש נשמר.",
     "On which day?": "באיזה יום?",
-    "There is no free time for {hours} on this day. Choose another day.":
-        "ביום הזה אין זמן פנוי של {hours}. בחרו יום אחר.",
+    "There is no free time for {hours} on {date}. Choose another day.":
+        "אין זמן פנוי של {hours} ב{date}. בחרו יום אחר.",
     "If you added it to Google Calendar or Apple Calendar yourself, change it there too.":
         "אם הוספתם אותה בעצמכם ליומן Google או ללוח השנה של Apple, שנו אותה גם שם.",
 
