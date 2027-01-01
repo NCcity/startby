@@ -3,6 +3,7 @@
 Most of them run its files with Node.js. Without Node.js, pytest skips them.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -50,6 +51,12 @@ def test_it_sees_no_page_before_the_user_allows_it():
     assert set(MANIFEST["permissions"]) == {"activeTab", "alarms", "notifications", "scripting",
                                             "sidePanel", "storage", "unlimitedStorage"}
     assert MANIFEST["host_permissions"] == [f"{config.APP_ADDRESS}/*"]
+
+
+def test_it_keeps_its_key():
+    """Chrome knows our extension by its key. With another one, a new version would not replace the
+    old one: the user would have both."""
+    assert hashlib.sha256(MANIFEST["key"].encode()).hexdigest().startswith("5f0646d2bf35")
 
 
 @pytest.mark.parametrize("name", ["panel.js", "reminders.js"])

@@ -288,6 +288,58 @@ TEXTS = {
     "With only a few reports, an average can change a lot.":
         "כשיש מעט דיווחים, הממוצע יכול להשתנות הרבה.",
 
+    # The Chrome extension. We also say what its buttons are called in an English Chrome
+    "StartBy for Moodle": "StartBy ל-Moodle",
+    "Is your homework in Moodle? Get our Chrome extension": "המטלה ב-Moodle? הורידו את התוסף שלנו",
+    "Is your homework in Moodle? Then you don't have to upload it. Press our clock next to a "
+    "homework, and StartBy opens beside it with everything filled in: the files, the deadline and "
+    "the course. It can also remind you of your deadlines.":
+        "המטלה שלכם ב-Moodle? אז לא צריך להעלות אותה. לוחצים על השעון שלנו ליד מטלה, ו-StartBy נפתח "
+        "לידה כשהכול כבר מלא: הקבצים, מועד ההגשה והקורס. הוא יכול גם להזכיר לכם את מועדי ההגשה.",
+    "Download the Chrome extension": "הורדת התוסף ל-Chrome",
+    "It is free. It works in Chrome on a computer, but not on a phone. What it sees and what it keeps "
+    "is on the page **Privacy and terms**.":
+        "התוסף חינמי. הוא עובד ב-Chrome במחשב, אבל לא בטלפון. מה הוא רואה ומה הוא שומר כתוב בדף "
+        "**פרטיות ותנאים**.",
+    "To open this page on your computer, or to send it to a friend, use this address:":
+        "כדי לפתוח את הדף הזה במחשב, או לשלוח אותו לחברים, השתמשו בכתובת הזאת:",
+    "How to install it": "איך מתקינים",
+    "**1.** In Chrome on your computer, press the button above.":
+        "**1.** ב-Chrome במחשב, לחצו על הכפתור למעלה.",
+    "**2.** Open a new tab, and go to this address. A website can't open it for you.":
+        "**2.** פתחו כרטיסייה חדשה ועברו לכתובת הזאת. אתר לא יכול לפתוח אותה בשבילכם.",
+    "**3.** Turn on **Developer mode** in the top corner. Leave it on, because Chrome turns our "
+    "extension off without it.":
+        "**3.** הפעילו את **מצב פיתוח** (Developer mode) בפינה העליונה. השאירו אותו פועל, כי בלעדיו "
+        "Chrome מכבה את התוסף שלנו.",
+    "**4.** Press the arrow at the top of Chrome, and drag the file from there onto the page. Let go "
+    "of it when Chrome says **Drop to install**.":
+        "**4.** לחצו על החץ בחלק העליון של Chrome, וגררו את הקובץ משם אל הדף. שחררו אותו כשכתוב "
+        "**יש לשחרר כדי להתקין** (Drop to install).",
+    "**5.** Open a homework in Moodle, and press our clock at the top of Chrome. If you don't see it, "
+    "press the puzzle piece, and then the pin next to **StartBy for Moodle**.":
+        "**5.** פתחו מטלה ב-Moodle, ולחצו על השעון שלנו בחלק העליון של Chrome. אם אתם לא רואים אותו, "
+        "לחצו על חלק הפאזל, ואז על הנעץ ליד **StartBy for Moodle**.",
+    "Something doesn't work": "משהו לא עובד",
+    "**Chrome doesn't take the file:** unpack it. Then press **Load unpacked** on the same page, and "
+    "choose the unpacked folder. Don't delete this folder, because Chrome reads the extension from "
+    "there.":
+        "**Chrome לא מקבל את הקובץ:** חלצו את הקבצים שבתוכו. אחר כך לחצו באותו דף על **טעינת פריט "
+        "Unpacked**, או באנגלית **Load unpacked**, ובחרו את התיקייה שנוצרה. אל תמחקו אותה, כי Chrome "
+        "קורא ממנה את התוסף.",
+    "**Chrome warns you about the file:** few people have downloaded it so far, so Chrome doesn't "
+    "know it. You can still choose to keep it.":
+        "**Chrome מזהיר מפני הקובץ:** מעט אנשים הורידו אותו עד עכשיו, ולכן Chrome לא מכיר אותו. אפשר "
+        "לבחור לשמור אותו בכל זאת.",
+    "**You can't turn on Developer mode:** maybe your university or your employer manages this "
+    "computer. Try it on your own one.":
+        "**אי אפשר להפעיל את מצב הפיתוח:** אולי האוניברסיטה או מקום העבודה מנהלים את המחשב הזה. נסו "
+        "במחשב שלכם.",
+    "Get a new version": "איך מקבלים גרסה חדשה",
+    "Download the file again, and drag it onto the same page. It replaces the old version, and your "
+    "reminders stay on.":
+        "הורידו את הקובץ שוב, וגררו אותו אל אותו דף. הוא מחליף את הגרסה הישנה, והתזכורות ממשיכות.",
+
     # Privacy
     "Privacy and terms": "פרטיות ותנאים",
     "What we save": "מה אנחנו שומרים",

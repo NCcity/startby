@@ -4,6 +4,7 @@
   "version": "2.0",
   "description": "Shows next to your homework in Moodle how long it takes and when to start, and reminds you of its deadline.",
   "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArHwYx5P2ZDX0jG+q6iwxpu7uhV9s/obXZE3Wn0l3o1zbML4pdl5jBSgyHPYJJV+9zNAtwuEelQ5/qRERi6+nIQ2ANaIOrTifKYKjJRD5aUo2tGcGMhd0xDhSHFD5quomDETVMC5jNB9srw/zCB388zo0wlFgutaHypL3vR9nGG0C9+uMPp0J39kZdUfwzpkwPw9E/7DdveEif49caP4kIdftAOVMU9oz7GBtXVCzPx2HZ3e3Y9TNP5x2sNrySV55GJ0Uho6RWs7YS8Tvez2sUCNDK8tdw0gaBLfEl5tm/1yj8CGDdA/ClsT9kWuxq7QJtp3TWjVuUysv2Mfww6fgtQIDAQAB",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_title": "When do I have to start?" },
   "side_panel": { "default_path": "panel.html" },

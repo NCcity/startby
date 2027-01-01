@@ -1,9 +1,9 @@
 """MODEL: the data of StartBy.
 
 Reads and adds rows in a private Google Sheet with five tabs, reads the list of
-courses, asks Google's AI about an assignment, and reads a calendar through its link.
-Only this file and google_account.py talk to Google and Apple. They do not
-calculate recommendations.
+courses, asks Google's AI about an assignment, reads a calendar through its link,
+and packs our Chrome extension. Only this file and google_account.py talk to Google
+and Apple. They do not calculate recommendations.
 """
 
 import base64
@@ -16,6 +16,7 @@ import time
 from datetime import date, datetime, timedelta
 from itertools import zip_longest
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 from zoneinfo import ZoneInfo
 
 import gspread
@@ -48,6 +49,8 @@ FIRST_ROWS = {"task_types": config.TASK_TYPES}
 
 # The tab of every row that we added since the app started. See read_tables.
 added_rows = []
+
+EXTENSION = Path(__file__).parent / "extension"  # our Chrome extension for Moodle
 
 
 class SheetError(Exception):
@@ -566,3 +569,14 @@ def save_past_task(plan, report):
     plan_code = new_plan_code()
     save_plan({**plan, "plan_code": plan_code})
     save_report({**report, "plan_code": plan_code})
+
+
+# ---------- Our Chrome extension ----------
+
+def pack_extension():
+    """Put the files of our Chrome extension into one zip file. Chrome can install it as it is."""
+    packed = io.BytesIO()
+    with ZipFile(packed, "w", ZIP_DEFLATED) as zip_file:
+        for file in EXTENSION.rglob("*"):
+            zip_file.write(file, file.relative_to(EXTENSION))
+    return packed.getvalue()

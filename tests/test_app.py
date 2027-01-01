@@ -555,6 +555,37 @@ def test_a_file_that_streamlit_has_deleted_is_left_out(monkeypatch):
     assert common.assignment_from_form("plan") == {"files": [page], "text": ""}
 
 
+# ---------- The page about our Chrome extension ----------
+
+@pytest.mark.parametrize("link, address", [
+    ({}, "https://startby-app.streamlit.app/extension"),
+    ({"lang": "he"}, "https://startby-app.streamlit.app/extension?lang=he"),
+])
+def test_the_page_about_our_extension_has_the_file_and_the_addresses(tabs, link, address):
+    app = open_app("extension", **link)
+    assert not app.exception
+    [button] = app.get("download_button")
+    assert button.proto.url.endswith(".zip")
+    assert [code.value for code in app.code] == [address, "chrome://extensions"]
+
+
+def test_the_pictures_of_chrome_are_in_the_language_of_the_user(tabs):
+    english, hebrew = [
+        [picture.proto.imgs[0].url for picture in open_app("extension", lang=lang).get("image")]
+        for lang in ["en", "he"]]
+    assert english[:2] == hebrew[:2]  # the logo and the clock in the banner
+    assert len(set(english[2:] + hebrew[2:])) == 6
+
+
+def test_the_panel_of_our_extension_does_not_offer_the_extension(tabs, monkeypatch):
+    def links_to_the_page(app):
+        return [link.label for link in app.main.get("page_link") if "Chrome" in link.label]
+
+    assert len(links_to_the_page(open_app())) == 1
+    monkeypatch.setattr(type(st.context), "is_embedded", True)
+    assert not links_to_the_page(open_app())
+
+
 # ---------- Test mode and the two languages ----------
 
 @pytest.mark.parametrize("link, source", [({}, "web"), ({"test": "1"}, "test")])
@@ -568,7 +599,8 @@ def test_rows_are_marked_with_their_source(tabs, link, source):
 ])
 def test_the_links_between_the_screens_keep_test_mode_and_the_language(tabs, link, ending):
     links = open_app(**link).get("page_link")
-    assert [link.proto.query_string for link in links] == [ending] * 5  # 4 screens and the privacy page
+    # 4 screens, our extension in the form and below it, and the privacy page
+    assert [link.proto.query_string for link in links] == [ending] * 7
 
 
 def test_the_button_changes_the_language(tabs):
@@ -596,6 +628,11 @@ def english_words(app):
 @pytest.mark.parametrize("screen", ["plan", "report", "my_calendar", "insights", "privacy"])
 def test_the_hebrew_screens_have_no_english_left(tabs, screen):
     assert not english_words(open_app(screen, lang="he"))
+
+
+def test_the_hebrew_page_about_our_extension_has_only_the_names_of_buttons_in_english(tabs):
+    words = {"Developer", "mode", "Drop", "to", "install", "Load", "unpacked", "Unpacked", "for"}
+    assert english_words(open_app("extension", lang="he")) == words
 
 
 def test_the_hebrew_answer_has_no_english_left(tabs):
