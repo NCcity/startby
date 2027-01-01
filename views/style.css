@@ -62,12 +62,24 @@
 .st-key-menu_on_report, .st-key-banner_report { --color: #ffb8cd; }
 .st-key-menu_on_calendar, .st-key-banner_calendar { --color: #a9ddff; }
 .st-key-menu_on_insights, .st-key-banner_insights { --color: #d3c2ff; }
+.st-key-banner_extension, .st-key-get_extension { --color: #c8f0a0; }
 .st-key-banner_on_track { --color: #97ebd0; }
 .st-key-banner_hurry { --color: #ffc285; }
 .st-key-banner_too_much { --color: #ffb3b0; }
 
 [class*="st-key-menu_"] a, [class*="st-key-menu_"] a:hover {
     background: var(--color, white);
+}
+
+/* The link to our Chrome extension on the home screen has the colour of its page. */
+.st-key-get_extension a, .st-key-get_extension a:hover {
+    border: 2.5px solid var(--ink);
+    border-radius: 1rem;
+    background: var(--color);
+}
+
+.st-key-get_extension a * {
+    white-space: normal;
 }
 
 /* ---------- Banners and cards ---------- */
@@ -122,6 +134,12 @@
 /* Pictures are only for the look, so they need no button to make them larger. */
 .stElementToolbar:has(+ * img), .stImage .stElementToolbar {
     display: none;
+}
+
+/* The pictures of Chrome that show how to install our extension */
+.st-key-card_steps img {
+    border: 2.5px solid var(--ink);
+    border-radius: 1rem;
 }
 
 /* ---------- Buttons ---------- */

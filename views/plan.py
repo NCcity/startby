@@ -297,6 +297,10 @@ def show_form():
     with common.card("form"):
         st.write(say("Give us your assignment. We look at every question by itself, and work out "
                      "how long it takes an average student and when you have to start."))
+        if not st.context.is_embedded:  # in its panel, the user already has our extension
+            with st.container(key="get_extension"):
+                st.page_link("views/extension.py", icon="🧩", query_params=common.address(),
+                             label=say("Is your homework in Moodle? Get our Chrome extension"))
         common.give_assignment(problems, "plan", on_change=new_assignment)
         take_from_moodle()
         fill_in_details()

@@ -84,8 +84,9 @@ pages = {
                         url_path="calendar"),
     "insights": st.Page("views/insights.py", title=say("Insights"), icon="📊"),
 }
+extension = st.Page("views/extension.py", title=say("StartBy for Moodle"), icon="🧩")
 privacy = st.Page("views/privacy.py", title=say("Privacy and terms"), icon="🔒")
-current_page = st.navigation([*pages.values(), privacy], position="hidden")
+current_page = st.navigation([*pages.values(), extension, privacy], position="hidden")
 
 st.html(FOLDER / "views" / "style.css")
 if state.hebrew:
@@ -109,6 +110,7 @@ try:
     current_page.run()
 except KeyError as error:
     start_again(error)
-st.page_link(privacy, query_params=common.address())
+for page in [extension, privacy]:
+    st.page_link(page, query_params=common.address())
 memory.save("end")
 state.saving = None  # we only get here if nothing is left to save

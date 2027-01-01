@@ -18,11 +18,11 @@ To test it, go through our five [test scenarios](docs/test_scenarios.md). They n
 
 | File | Part | What it does |
 |---|---|---|
-| `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI, reads a calendar through its link |
+| `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI, reads a calendar through its link, packs our Chrome extension |
 | `google_account.py` | Model | The sign-in with Google: reads when the user is busy, and puts the work times in their Google Calendar |
 | `controller.py` | Controller | Adds up and corrects the estimate, counts free hours, finds the start date and the time slots, fills the calendars, checks what users type |
-| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the page `privacy.py`. `common.py` holds the parts they share, `times.py` the work times of the tasks, `change.py` the option to change a task, `sign_in.py` the button for the sign-in, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
-| `pictures/` | View | The drawings of our clock |
+| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the pages `extension.py` and `privacy.py`. `common.py` holds the parts they share, `times.py` the work times of the tasks, `change.py` the option to change a task, `sign_in.py` the button for the sign-in, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
+| `pictures/` | View | The drawings of our clock, and the pictures of Chrome for the page `extension.py` |
 | `extension/` | | Our Chrome extension, which shows the app next to a homework in Moodle and reminds the student of it |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
@@ -163,17 +163,22 @@ The extension also shows reminders, and each of them only once:
 | The deadline is close | From the morning of the day before | The homework in Moodle |
 | When do you have to start? | A homework in Moodle is due within two weeks and has no plan | The homework with our panel |
 
-**To install it,** on a computer with Chrome:
+**To install it,** open <https://startby-app.streamlit.app/extension> in Chrome on a computer. This page
+of the app has a button that downloads the extension, and it shows every step with a picture, in
+English and in Hebrew. The home screen has a link to it. In short:
 
-1. Download this repository: **Code > Download ZIP**. Unpack the file, and keep the folder, because
-   Chrome reads the extension from there.
-2. Open `chrome://extensions` and turn on **Developer mode** in the top corner.
-3. Click **Load unpacked** and choose the folder `extension`.
-4. Click the puzzle piece next to the address bar, and then the pin next to **StartBy for Moodle**.
-   Now the clock stays in the toolbar.
+1. Download the file `startby-extension.zip`. You don't have to unpack it.
+2. Open `chrome://extensions` and turn on **Developer mode** in the top corner. Leave it on, because
+   Chrome turns our extension off without it.
+3. Drag the file onto this page, for example from the arrow with the downloads at the top of Chrome.
 
-To get a new version, replace the files in the folder. Then press the round arrow of StartBy for
-Moodle on the page `chrome://extensions`.
+To get a new version, do the same again. It replaces the old one, because both have the same `key` in
+`manifest.json`. So never change the key. The app packs the file from the folder `extension/` at that
+moment, so it always has the newest version. After a change, give `manifest.json` a new `version`, to
+see on the page `chrome://extensions` which one you have.
+
+To try out a change of your own, click **Load unpacked** on the page `chrome://extensions` and choose
+the folder `extension`. After every other change, press the round arrow of StartBy for Moodle there.
 
 **How it works:**
 

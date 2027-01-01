@@ -8,6 +8,7 @@ import io
 import json
 from datetime import date, datetime
 from types import SimpleNamespace
+from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
 import gspread
@@ -611,3 +612,14 @@ def test_a_calendar_we_cant_read_gets_a_message_without_its_link(monkeypatch, ca
     assert "Could not read a calendar" in caplog.text
     assert str(answer.get("status", "ValueError")) in caplog.text  # so we can find the reason
     assert "private-123" not in caplog.text + str(error)
+
+
+# ---------- Our Chrome extension ----------
+
+def test_the_zip_file_has_every_file_of_the_extension_and_no_folder_around_them():
+    """Chrome only takes the file if manifest.json is not inside another folder."""
+    zip_file = ZipFile(io.BytesIO(model.pack_extension()))
+    packed = {name: zip_file.read(name) for name in zip_file.namelist() if not name.endswith("/")}
+    files = {file.relative_to(model.EXTENSION).as_posix(): file.read_bytes()
+             for file in model.EXTENSION.rglob("*") if file.is_file()}
+    assert packed == files and "manifest.json" in packed
