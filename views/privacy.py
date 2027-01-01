@@ -14,6 +14,10 @@ TEXTS = {
     "Your assignment":
         "Google's AI reads it to work out the time, and Google may use it to improve its products. "
         "We don't save it.",
+    "If you use our Chrome extension":
+        "It looks at a page in Moodle only when you press its button there. It works with the sign-in "
+        "that you already have, and it doesn't see your password. It brings the files that you choose "
+        "and the deadline to StartBy, and then forgets the files.",
     "What stays in your browser":
         "This phone or computer remembers your courses, the codes of your tasks, your work times "
         "and the connection to your calendar. To delete them, delete the data of this site in your "

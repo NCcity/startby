@@ -23,6 +23,7 @@ To test it, go through our five [test scenarios](docs/test_scenarios.md). They n
 | `controller.py` | Controller | Adds up and corrects the estimate, counts free hours, finds the start date and the time slots, fills the calendars, checks what users type |
 | `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the page `privacy.py`. `common.py` holds the parts they share, `times.py` the work times of the tasks, `change.py` the option to change a deadline or a work time, `sign_in.py` the button for the sign-in, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
 | `pictures/` | View | The drawings of our clock |
+| `extension/` | | Our Chrome extension, which brings a homework from Moodle into the app |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
 | `tests/` | | Checks for the controller, the model and the screens |
@@ -141,6 +142,45 @@ calendar shows only task types, courses, dates and hours, and never who made it.
 
 To try the app, use one of our invented assignments:
 [English](docs/sample_assignment_en.pdf) or [Hebrew](docs/sample_assignment_he.pdf).
+
+## The Chrome extension for Moodle
+
+With our extension, a student opens the page of a homework in Moodle and presses the button of
+StartBy. A small window shows the files of the homework and its deadline. One more press opens
+StartBy with both of them filled in. It needs no permission from the university, because it works
+with the sign-in that the student already has in Moodle, and it changes nothing there.
+
+**To install it,** on a computer with Chrome:
+
+1. Download this repository: **Code > Download ZIP**. Unpack the file, and keep the folder, because
+   Chrome reads the extension from there.
+2. Open `chrome://extensions` and turn on **Developer mode** in the top corner.
+3. Click **Load unpacked** and choose the folder `extension`.
+4. Click the puzzle piece next to the address bar, and then the pin next to **StartBy for Moodle**.
+   Now the clock stays in the toolbar.
+
+**How it works:**
+
+| File | Where it runs | What it does |
+|---|---|---|
+| `manifest.json` | | Tells Chrome the name of the extension and what it may do |
+| `popup.js` | In the small window | Shows what the page has, gets the files and opens StartBy |
+| `moodle.js` | In the Moodle page | Finds the files of the teacher and the deadline, and downloads the files |
+| `startby.js` | In StartBy | Waits until the app is ready, and puts the files in its field for files |
+
+The extension can look at a page only after the student presses its button there. It keeps the files
+only until StartBy has them. The deadline travels in the link, such as `?deadline=2027-01-20`, and
+`views/plan.py` fills it in. If Moodle says midnight, we take the day before, because that is the
+last day to work on it.
+
+**What it can't do:**
+
+- StartBy reads only PDFs and pictures. If the homework is a Word file, the student saves it as a PDF.
+- If the teacher put the file somewhere else in the course, and not on the page of the homework or
+  behind a link in its text, the student adds it in StartBy.
+- It doesn't work on a phone, because Chrome has no extensions there.
+- Moodle can look a little different at every university. We tried the extension with Moodle 4.5 and
+  5.0, in English and in Hebrew.
 
 ## The link for classmates
 
@@ -262,8 +302,9 @@ usually your username followed by `-org`), you can allow keys for this one proje
    again.
 
 **Keep the key secret.** Anyone who has it can change the sheet. Don't send it in a chat or an
-email, and never put it on GitHub. Git already ignores `secrets.toml` and every `.json` file. If
-the key leaks, delete it in the **Keys** tab and create a new one.
+email, and never put it on GitHub. Git already ignores `secrets.toml` and every `.json` file
+except the one of our Chrome extension. If the key leaks, delete it in the **Keys** tab and create
+a new one.
 
 To check the connection, run this. It should print the five task types:
 

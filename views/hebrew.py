@@ -122,6 +122,9 @@ TEXTS = {
     "We found this date in the assignment. Is it right?": "מצאנו את התאריך הזה במטלה. הוא נכון?",
     "The assignment says {date}, but that day is over. Choose another one.":
         "במטלה כתוב {date}, אבל היום הזה כבר עבר. בחרו תאריך אחר.",
+    "This date comes from Moodle. Is it right?": "התאריך הזה מגיע מ-Moodle. הוא נכון?",
+    "Moodle says {date}, but that day is over. Choose another one.":
+        "ב-Moodle כתוב {date}, אבל היום הזה כבר עבר. בחרו תאריך אחר.",
     "How many free hours a day do you have for it?": "כמה שעות פנויות ביום יש לכם בשביל המטלה?",
     "How many hours a day do you have for it, on average?":
         "כמה שעות ביום יש לכם בשביל המטלה, בממוצע?",
@@ -297,6 +300,13 @@ TEXTS = {
     "don't save it.":
         "הבינה המלאכותית של Google קוראת אותה כדי לחשב את הזמן, ו-Google עשויה להשתמש בה כדי לשפר את "
         "המוצרים שלה. אנחנו לא שומרים אותה.",
+    "If you use our Chrome extension": "אם משתמשים בתוסף שלנו ל-Chrome",
+    "It looks at a page in Moodle only when you press its button there. It works with the sign-in that "
+    "you already have, and it doesn't see your password. It brings the files that you choose and the "
+    "deadline to StartBy, and then forgets the files.":
+        "הוא מסתכל על עמוד ב-Moodle רק כשלוחצים שם על הכפתור שלו. הוא משתמש בהתחברות שכבר יש לכם, ולא "
+        "רואה את הסיסמה שלכם. הוא מביא ל-StartBy את הקבצים שבחרתם ואת מועד ההגשה, ואז שוכח את "
+        "הקבצים.",
     "What stays in your browser": "מה נשאר בדפדפן שלכם",
     "This phone or computer remembers your courses, the codes of your tasks, your work times and the "
     "connection to your calendar. To delete them, delete the data of this site in your browser.":

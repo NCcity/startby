@@ -1,7 +1,7 @@
 """VIEW: plan a task. This is the home screen."""
 
 import html
-from datetime import timedelta
+from datetime import date, timedelta
 
 import streamlit as st
 
@@ -51,6 +51,7 @@ def save():
 
 def start_again():
     del state.plan_result
+    state.moodle_deadline = None
 
 
 def new_assignment():
@@ -82,6 +83,22 @@ def disconnect():
 
 # ---------- The form ----------
 
+def deadline_from_moodle():
+    """Our Chrome extension puts the deadline of a homework in the link: ?deadline=2027-01-10.
+
+    We take it out of the link, so it is filled in only once, and the user can still change it. We
+    wait for the memory of the browser, because that starts the screen again. Then the field would
+    lose the day.
+    """
+    if not state.memory_is_loaded or "deadline" not in st.query_params:
+        return
+    try:
+        state.plan_deadline = date.fromisoformat(st.query_params.pop("deadline"))
+    except ValueError:
+        return  # somebody changed the link, so the user chooses the day
+    state.moodle_deadline = state.plan_deadline
+
+
 def fill_in_deadline():
     """If the assignment is new and names its deadline, fill it in. A day of the user stays."""
     assignment = common.assignment_from_form("plan")
@@ -105,15 +122,20 @@ def find_deadline(assignment):
 
 
 def ask_deadline(problems):
-    """The question about the deadline, and a note about the one in the assignment."""
+    """The question about the deadline, and a note about the one in Moodle or the assignment."""
     # A date before today can't be chosen, and Streamlit empties the field if we fill one in
     today = model.current_time().date()
     st.date_input(say("When is the deadline?"), value=None, min_value=today,
                   max_value=today + timedelta(days=config.MAX_DEADLINE_DAYS),
                   format="DD/MM/YYYY", key="plan_deadline")
-    found = state.get("found_deadline")
-    if found is not None and found == state.plan_deadline:
+    found, in_moodle = state.get("found_deadline"), state.get("moodle_deadline")
+    if state.plan_deadline is not None and state.plan_deadline == in_moodle:
+        st.caption(say("This date comes from Moodle. Is it right?"))
+    elif found is not None and found == state.plan_deadline:
         st.caption(say("We found this date in the assignment. Is it right?"))
+    elif in_moodle is not None and in_moodle < today and state.plan_deadline is None:
+        st.caption(say("Moodle says {date}, but that day is over. Choose another one.",
+                       date=f"{in_moodle:%d/%m/%Y}"))
     elif found is not None and found < today and state.plan_deadline is None:
         st.caption(say("The assignment says {date}, but that day is over. Choose another one.",
                        date=f"{found:%d/%m/%Y}"))
@@ -212,6 +234,7 @@ def show_form():
         st.write(say("Give us your assignment. We look at every question by itself, and work out "
                      "how long it takes an average student and when you have to start."))
         common.give_assignment(problems, "plan", on_change=new_assignment)
+        deadline_from_moodle()
         fill_in_deadline()
         common.choose_course(problems, "plan")
         common.choose_type(problems, "plan")

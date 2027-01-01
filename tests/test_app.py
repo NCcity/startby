@@ -259,6 +259,47 @@ def test_a_deadline_in_the_past_can_not_be_chosen(tabs, monkeypatch):
     assert "that day is over" not in captions(app)
 
 
+def test_our_chrome_extension_fills_in_the_deadline_from_moodle(tabs, monkeypatch):
+    monkeypatch.setattr(model, "find_deadline", lambda **assignment: date(2027, 1, 13))
+    app = open_app(deadline="2027-01-20")
+    assert app.date_input(key="plan_deadline").value == date(2027, 1, 20)
+    assert "This date comes from Moodle" in captions(app)
+    assert "deadline" not in app.query_params  # so the next task does not get it too
+
+    # The file can name another day, such as the one of last year. We trust Moodle
+    give_pages(app, 1)
+    assert app.date_input(key="plan_deadline").value == date(2027, 1, 20)
+
+    # The user can change it, and the next form is empty
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 18)).run()
+    assert app.date_input(key="plan_deadline").value == date(2027, 1, 18)
+    assert "Moodle" not in captions(app)
+    app = press(plan_a_task(app, days_until_deadline=16), "Plan another task")
+    assert app.date_input(key="plan_deadline").value is None
+    app.date_input(key="plan_deadline").set_value(date(2027, 1, 20)).run()
+    assert "Moodle" not in captions(app)
+
+
+def test_the_deadline_from_moodle_waits_for_the_memory_of_the_browser(tabs, monkeypatch):
+    monkeypatch.setattr(memory, "browser", lambda **options: SimpleNamespace(answer=None))
+    app = open_app(deadline="2027-01-20")
+    assert app.date_input(key="plan_deadline").value is None
+    assert app.query_params["deadline"] == "2027-01-20"  # so it is still there later
+
+
+def test_a_deadline_from_moodle_that_is_over(tabs):
+    app = open_app(deadline="2026-12-20")
+    assert app.date_input(key="plan_deadline").value is None
+    assert "Moodle says 20/12/2026, but that day is over" in captions(app)
+
+
+@pytest.mark.parametrize("deadline", ["soon", "", "2027-02-30"])
+def test_a_link_with_a_strange_deadline_still_opens_the_form(tabs, deadline):
+    app = open_app(deadline=deadline)
+    assert app.date_input(key="plan_deadline").value is None
+    assert not app.exception and "Moodle" not in captions(app)
+
+
 @pytest.mark.parametrize("answers, message", [
     ({"days_until_deadline": -1}, "Choose a deadline"),
     ({"text": "  "}, "Take a picture of the assignment, upload it, or paste its text"),
@@ -367,7 +408,8 @@ def english_words(app):
              *[field.label for field in fields], *[part.label for part in app.expander],
              *[part.value for part in app.toast]]
     text = re.sub(r"\(https:.*?\)|קוד תכנון: \w+", "", " ".join(texts))  # without links and codes
-    names = {"StartBy", "English", "PDF", "Google", "Apple", "iCal", "iCloud", "private", "GitHub"}
+    names = {"StartBy", "English", "PDF", "Google", "Apple", "iCal", "iCloud", "private", "GitHub",
+             "Chrome", "Moodle"}
     return set(re.findall("[A-Za-z]{2,}", text)) - names
 
 

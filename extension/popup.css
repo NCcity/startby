@@ -1,0 +1,67 @@
+/* The same look as the app: see views/style.css. */
+
+body {
+    width: 300px;
+    margin: 0;
+    padding: 16px;
+    background: #fff8ec;
+    color: #2b1b4d;
+    font: 15px/1.4 Rubik, system-ui, sans-serif;
+}
+
+h1 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    font-size: 20px;
+}
+
+h1 img {
+    width: 36px;
+}
+
+label {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border: 2px solid #2b1b4d;
+    border-radius: 12px;
+    background: white;
+    overflow-wrap: anywhere;
+}
+
+label:has(:disabled) {
+    opacity: 0.55;
+}
+
+input {
+    accent-color: #7c3aed;
+}
+
+p {
+    margin: 0 0 12px;
+}
+
+p:empty {
+    display: none;
+}
+
+button {
+    width: 100%;
+    padding: 10px;
+    border: 2px solid #2b1b4d;
+    border-radius: 14px;
+    box-shadow: 0 3px 0 #2b1b4d;
+    background: #7c3aed;
+    color: white;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}

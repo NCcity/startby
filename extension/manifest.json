@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "StartBy for Moodle",
+  "version": "1.0",
+  "description": "Brings a homework from Moodle into StartBy, with its PDF and its deadline.",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Plan this homework in StartBy", "default_popup": "popup.html" },
+  "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage"],
+  "content_scripts": [
+    { "matches": ["https://startby-app.streamlit.app/*"], "js": ["startby.js"], "all_frames": true }
+  ]
+}
