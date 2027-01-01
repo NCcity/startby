@@ -189,12 +189,14 @@ Moodle on the page `chrome://extensions`.
 - **What it may see.** The extension can look at a page only after the student presses the clock
   there. With the button **Remind me of homework in Moodle**, the student can also allow it to look
   at every page of their Moodle. Then it knows about new homework as soon as they open Moodle.
+- **Open homework.** Moodle's own dashboard has a list of the homework that is still to do, and the
+  extension asks for the same list. There it finds the exact title, course and deadline. If a
+  homework is not in the list, such as one without a deadline, it reads them on the page. If a
+  homework is gone from the list before its deadline, it is handed in. The extension only asks while
+  the student uses Moodle, so it never keeps them signed in.
 - **Files and deadline.** It keeps the files only until StartBy has them. The rest travels in the
   link, such as `?deadline=2027-01-20T23:59`, and `views/plan.py` fills it in. If Moodle says
   midnight, we write 23:59 of the day before, because that is the last day to work on it.
-- **Open homework.** Moodle's own dashboard has a list of the homework that is still to do, and the
-  extension asks for the same list. If a homework is gone from it before its deadline, it is handed
-  in. It only asks while the student uses Moodle, so it never keeps them signed in.
 - **The course.** StartBy remembers which course in our list belongs to a course in Moodle. If the
   student corrects it once, the next homework of this course is right.
 

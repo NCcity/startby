@@ -28,7 +28,7 @@ function findReminders(now, { tasks, open, handedIn, language }) {
     const remind = (kind, id, text, page) => reminders.push({ kind, id: `${kind} ${id}`, text, page });
 
     for (const [code, task] of Object.entries(tasks)) {
-        const name = task.title ? `${task.title}, ${task.course}` : task.name;
+        const name = task.title ? inCourse(task) : task.name;
         const due = new Date(task.due).getTime();
         if (due <= now) remind("report", `${code} over`, name, `report?code=${code}`);
         else if (handedIn.includes(task.homework)) remind("report", code, name, `report?code=${code}`);
@@ -38,13 +38,18 @@ function findReminders(now, { tasks, open, handedIn, language }) {
     }
 
     const planned = Object.values(tasks).map((task) => task.homework);
-    for (const { address, name, due } of open) {
+    for (const { address, title, course, due } of open) {
         if (planned.includes(address) || due <= now) continue;
-        const text = `${name}: ${longDate(due, language)}`;
+        const text = `${inCourse({ title, course })}: ${longDate(due, language)}`;
         if (isSoon(due, now)) remind("soon", `${address} ${due}`, text, address);
         else if (due - now < PLAN_DAYS * 24 * 60 * 60 * 1000) remind("plan", address, text, address);
     }
     return reminders;
+}
+
+/** The name of a homework in Moodle, such as Problem set 1, Calculus. */
+function inCourse({ title, course }) {
+    return `${title}, ${course}`;
 }
 
 /** From the morning of the day before, a deadline is close. Midnight is the end of a day. */
@@ -53,13 +58,12 @@ function isSoon(due, now) {
     return now >= new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1).getTime();
 }
 
-/** A moment such as Wednesday, January 20, 23:59. We call midnight 23:59, as in moodle.js. */
+/** A moment such as Wednesday, January 20, 23:59. */
 function longDate(due, language) {
-    const isMidnight = new Date(due).getHours() === 0 && new Date(due).getMinutes() === 0;
-    const moment = new Date(isMidnight ? due - 1 : due);
-    const day = moment.toLocaleDateString(language, { weekday: "long", day: "numeric", month: "long" });
-    const hour = moment.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-    return `${day}, ${hour}`;
+    const day = { weekday: "long", day: "numeric", month: "long" };
+    const hour = { hour: "2-digit", minute: "2-digit" };
+    return `${new Date(due).toLocaleDateString(language, day)}, `
+        + new Date(due).toLocaleTimeString("en-GB", hour);
 }
 
 /** What Chrome shows: one notification for all reminders of the same kind. */

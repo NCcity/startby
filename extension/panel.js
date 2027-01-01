@@ -168,7 +168,7 @@ async function bringToStartBy(tabId, homework) {
         homework: homework.address,
         title: homework.title,
         course: homework.course,
-        deadline: homework.deadline ?? "",
+        deadline: homework.deadline,
     });
 }
 

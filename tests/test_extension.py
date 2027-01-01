@@ -8,7 +8,9 @@ import os
 import re
 import shutil
 import subprocess
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -88,7 +90,7 @@ def run_in_node(code, *values, files=("moodle.js",)):
     ("Due: Friday, 5 February 2027, 12:30 AM", "2027-02-05T00:30"),
 ])
 def test_it_reads_a_date(text, date):
-    assert run_in_node("readDate(values[0])", text) == date
+    assert run_in_node("asDeadline(readDate(values[0]))", text) == date
 
 
 @needs_node
@@ -102,7 +104,7 @@ def deadline_on(*lines):
     return run_in_node("""(() => {
         globalThis.document = { querySelectorAll: () => values.map(([label, text]) => (
             { textContent: label, parentElement: { textContent: label + " " + text } })) };
-        return findDeadline();
+        return findDeadline() && asDeadline(findDeadline());
     })()""", *lines)
 
 
@@ -127,42 +129,91 @@ def test_it_reads_the_name_of_a_file_from_its_address(address, name):
 
 # ---------- Questions for Moodle ----------
 
-def moodle_says(code, answer):
-    """Run this line on a page of a pretend Moodle, which gives this answer to every question."""
-    return run_in_node(f"""(() => {{
-        globalThis.DOMParser = class {{
-            parseFromString(text) {{ return {{ body: {{ textContent: text }} }}; }}
-        }};
-        globalThis.document = {{
-            head: {{ innerHTML: 'M.cfg = {{"wwwroot":"https://moodle.example","sesskey":"k"}};' }},
-            documentElement: {{ lang: "en" }}, body: {{ className: "course-2 cmid-3" }},
-        }};
-        globalThis.fetch = async () => ({{ json: async () => [values[0]] }});
-        return {code};
-    }})()""", answer)
+MOODLE = "https://moodle.example"
+HOMEWORK = f"{MOODLE}/mod/assign/view.php?id=3"
+OPEN_HOMEWORK = "core_calendar_get_action_events_by_timesort"  # what the extension asks Moodle
+COURSE_PAGE = "core_courseformat_get_state"
 
 
-def make_events(count):
-    return [{"activityname": f"Exercise {number}", "course": {"fullname": "Calculus"},
-             "url": f"https://moodle.example/mod/assign/view.php?id={number}", "timesort": 1000 + number}
-            for number in range(count)]
+def on_the_page(code, answers, date="Due: 5 May 2027, 14:30"):
+    """Run this line on the page of a homework in a pretend Moodle, which has these answers. The
+    page shows this date."""
+    return run_in_node("""(() => {
+        const parts = {
+            "h1": { innerText: "Title on the page" }, "#intro": { innerText: " Solve it. " },
+            'a[href$="/course/view.php?id=2"]': { title: "Course on the page" },
+        };
+        const due = { textContent: "Due:", parentElement: { textContent: values[2] } };
+        globalThis.location = new URL(values[1]);
+        globalThis.document = {
+            head: { innerHTML: `M.cfg = {"wwwroot":"${location.origin}","sesskey":"k"};` },
+            documentElement: { lang: "en" }, body: { className: "course-2 cmid-3" },
+            querySelector: (name) => parts[name] ?? null,
+            querySelectorAll: (name) => name.includes("activity-dates") ? [due] : [],
+        };
+        globalThis.DOMParser = class {
+            parseFromString(text) { return { body: { textContent: text.replace("&amp;", "&") } }; }
+        };
+        globalThis.fetch = async (address, { body }) => (
+            { json: async () => [values[0][JSON.parse(body)[0].methodname]] });
+        return %s;
+    })()""" % code, answers, HOMEWORK, date)
+
+
+def make_events(count, hour=14):
+    """Moodle's list with so many open homework. The last one is the homework on the page."""
+    last = datetime(2027, 1, 20, hour, tzinfo=ZoneInfo("Asia/Jerusalem"))
+    return {"error": False, "data": {"events": [
+        {"activityname": f"Exercise {number}", "course": {"fullname": "R&amp;D"},
+         "url": f"{MOODLE}/mod/assign/view.php?id={number + 4 - count}",
+         "timesort": (last - timedelta(days=count - 1 - number)).timestamp()}
+        for number in range(count)]}}
 
 
 @needs_node
 def test_it_finds_the_homework_that_is_open():
-    found = moodle_says("openHomework()", {"error": False, "data": {"events": make_events(2)}})
-    assert found["root"] == "https://moodle.example"
-    assert found["open"][1] == {"address": "https://moodle.example/mod/assign/view.php?id=1",
-                                "name": "Exercise 1, Calculus", "due": 1_001_000}
-    assert found["until"] > 4_000_000_000_000  # the list is complete
-    found = moodle_says("openHomework()", {"error": False, "data": {"events": make_events(50)}})
-    assert found["until"] == 1_049_000  # there can be more after this one
+    found = on_the_page("openHomework()", {OPEN_HOMEWORK: make_events(2)})
+    assert found["root"] == MOODLE
+    assert found["open"][1] == {"address": HOMEWORK, "title": "Exercise 1", "course": "R&D",
+                                "due": 1_800_446_400_000}
+    assert found["until"] > found["open"][1]["due"]  # the list is complete
+    found = on_the_page("openHomework()", {OPEN_HOMEWORK: make_events(50)})
+    assert found["until"] == found["open"][-1]["due"]  # there can be more after this one
 
 
 @needs_node
-def test_without_a_sign_in_it_knows_nothing_about_the_homework():
-    assert moodle_says("openHomework()", {"error": True}) is None
-    assert moodle_says("findFilesNearby('https://moodle.example', 'Exercise')", {"error": True}) == []
+@pytest.mark.parametrize("answer", [{"error": True}, None])
+def test_if_moodle_does_not_answer_we_know_nothing_about_the_other_homework(answer):
+    assert on_the_page("openHomework()", {OPEN_HOMEWORK: answer}) is None
+
+
+@needs_node
+def test_it_reads_the_homework_on_the_page():
+    found = on_the_page("readHomework()", {OPEN_HOMEWORK: make_events(3)})
+    assert found == {"address": HOMEWORK, "title": "Exercise 2", "course": "R&D", "text": "Solve it.",
+                     "deadline": "2027-01-20T14:00", "files": [], "nearby": []}
+    found = on_the_page("readHomework()", {OPEN_HOMEWORK: make_events(3, hour=0)})
+    assert found["deadline"] == "2027-01-19T23:59"  # midnight is the end of the day before
+    # After handing it in, it is not in the list any more
+    found = on_the_page("readHomework()", {OPEN_HOMEWORK: make_events(0)})
+    assert [found[name] for name in ["title", "course", "deadline"]] == [
+        "Title on the page", "Course on the page", "2027-05-05T14:30"]
+    assert on_the_page("readHomework()", {}, date="")["deadline"] == ""
+
+
+@needs_node
+def test_it_finds_the_files_in_the_same_part_of_the_course():
+    parts = [("assign", 3, 1, "Exercise 2"), ("resource", 7, 1, "Exercise 2 &amp; 3"),
+             ("resource", 8, 1, "Lecture"), ("resource", 9, 2, "Exercise 2"), ("forum", 10, 1, "News")]
+    course = {"cm": [{"url": f"{MOODLE}/mod/{kind}/view.php?id={number}", "sectionid": section,
+                      "name": name} for kind, number, section, name in parts]}
+    found = on_the_page("readHomework()", {
+        OPEN_HOMEWORK: make_events(3), COURSE_PAGE: {"error": False, "data": json.dumps(course)}})
+    assert found["nearby"] == [
+        {"address": f"{MOODLE}/mod/resource/view.php?id=7&redirect=1", "name": "Exercise 2 & 3",
+         "isLikely": True},
+        {"address": f"{MOODLE}/mod/resource/view.php?id=8&redirect=1", "name": "Lecture",
+         "isLikely": False}]
 
 
 @needs_node
@@ -178,7 +229,6 @@ def test_it_ticks_the_file_with_the_same_name(title, name, is_same):
 # ---------- Reminders ----------
 
 NOW = "2027-01-04T10:00:00+02:00"  # a Monday
-HOMEWORK = "https://moodle.example/mod/assign/view.php?id=3"
 
 
 def make_task(due, **others):
@@ -186,16 +236,16 @@ def make_task(due, **others):
     return {"name": "🧮 Problem set, Calculus I", "deadline": "some day", "due": due, **others}
 
 
-def reminders(tasks=None, due=None, handed_in=(), address=HOMEWORK):
+def reminders(tasks=None, due=None, handed_in=()):
     """The reminders at 10:00 on Monday, January 4: pairs with their id and their page.
 
     due is the deadline of one open homework in Moodle.
     """
     code = """findReminders(new Date(values[0]).getTime(), {
         tasks: values[1], handedIn: values[3], language: "en",
-        open: values[2] ? [{ address: values[4], name: "Exercise", due: Date.parse(values[2]) }] : [],
+        open: values[2] ? [{ address: values[4], due: Date.parse(values[2]) }] : [],
     }).map(({ id, page }) => [id, page])"""
-    return run_in_node(code, NOW, tasks or {}, due, handed_in, address, files=["reminders.js"])
+    return run_in_node(code, NOW, tasks or {}, due, handed_in, HOMEWORK, files=["reminders.js"])
 
 
 @needs_node
@@ -240,7 +290,6 @@ def test_a_planned_homework_is_not_there_twice():
 @needs_node
 @pytest.mark.parametrize("language, due, text", [
     ("en", "2027-01-20T23:59:00", "Wednesday, January 20, 23:59"),
-    ("en", "2027-01-21T00:00:00", "Wednesday, January 20, 23:59"),
     ("he", "2027-01-20T14:30:00", "יום רביעי, 20 בינואר, 14:30"),
 ])
 def test_it_writes_a_deadline(language, due, text):
@@ -270,7 +319,7 @@ def in_background(code, *values):
 def test_homework_that_is_not_open_any_more_is_handed_in():
     code = """
         const hour = 60 * 60 * 1000, now = Date.now();
-        const homework = (address, hours) => ({ address, name: address, due: now + hours * hour });
+        const homework = (address, hours) => ({ address, due: now + hours * hour });
         const list = (until, ...open) => {
             inMoodle = { root: "https://a", language: "he", open, until: now + until * hour };
         };
@@ -295,7 +344,7 @@ def test_homework_that_is_not_open_any_more_is_handed_in():
 def test_every_reminder_comes_only_once():
     code = """
         const due = Date.now() + 10 * 24 * 60 * 60 * 1000;
-        const open = ["1", "2"].map((id) => ({ address: `https://a/${id}`, name: id, due }));
+        const open = ["1", "2"].map((id) => ({ address: `https://a/${id}`, due }));
         kept.open = open.slice(0, 1);
         kept.language = "en";
         await remind();
@@ -305,7 +354,7 @@ def test_every_reminder_comes_only_once():
         kept.tasks = { AB2CD: { homework: "https://a/3", due: new Date(due).toISOString() } };
         await remind();
         kept.tasks = {};  // the user has reported it, and it is still open in Moodle
-        kept.open = [{ address: "https://a/3", name: "3", due }];
+        kept.open = [{ address: "https://a/3", due }];
         await remind();
         return shown.map(({ id }) => id);"""
     assert in_background(code) == ["plan https://a/1", "plan https://a/2"]
