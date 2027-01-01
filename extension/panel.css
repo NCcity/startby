@@ -46,7 +46,10 @@ button {
     cursor: pointer;
 }
 
+/* With many files, this button stays in sight below them. */
 #plan {
+    position: sticky;
+    bottom: 12px;
     background: #7c3aed;
     color: white;
 }

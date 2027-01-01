@@ -12,13 +12,13 @@ const DAY_STARTS = 8, DAY_ENDS = 22;  // at night, we wait with the reminders
 /** The user pressed our button, so the panel shows the homework on this page. */
 chrome.action.onClicked.addListener((tab) => {
     chrome.sidePanel.open({ windowId: tab.windowId });  // first, because Chrome only allows it now
-    tellPanel({ tabId: tab.id });
+    tellPanel(tab.windowId, { tabId: tab.id });
     readMoodle(tab.id);
 });
 
-/** What the panel has to show: the homework in a tab, or a screen of StartBy. */
-function tellPanel(press) {
-    return chrome.storage.session.set({ press: { ...press, at: Date.now() } });
+/** What the panel in this window has to show: the homework in a tab, or a screen of StartBy. */
+function tellPanel(windowId, press) {
+    return chrome.storage.session.set({ [windowId]: press });
 }
 
 
@@ -50,7 +50,7 @@ async function readMoodle(tabId) {
     if (!found) return false;
 
     const { open = [], handedIn = [] } = await chrome.storage.local.get(["open", "handedIn"]);
-    const isHere = ({ address }) => address.startsWith(found.root);  // some have two Moodles
+    const isHere = ({ address }) => address.startsWith(found.root + "/mod/");  // not another Moodle
     const isOpen = (address) => found.open.some((homework) => homework.address === address);
     const done = open.filter((homework) =>
         isHere(homework) && homework.due > Date.now() && homework.due < found.until);
@@ -101,8 +101,8 @@ chrome.notifications.onClicked.addListener((id) => {
         const windowId = lastWindow.id;
         if (kind === "plan" || !isInMoodle) chrome.sidePanel.open({ windowId });
         chrome.windows.update(windowId, { focused: true });
-        if (!isInMoodle) return tellPanel({ screen: page });
+        if (!isInMoodle) return tellPanel(windowId, { screen: page });
         const tab = await chrome.tabs.create({ windowId, url: page });
-        if (kind === "plan") tellPanel({ tabId: tab.id });
+        if (kind === "plan") tellPanel(windowId, { tabId: tab.id });
     });
 });

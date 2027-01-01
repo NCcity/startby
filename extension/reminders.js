@@ -47,9 +47,9 @@ function findReminders(now, { tasks, open, handedIn, language }) {
     return reminders;
 }
 
-/** The name of a homework in Moodle, such as Problem set 1, Calculus. */
+/** The name of a homework in Moodle, such as Problem set 1, Calculus. Some have no course. */
 function inCourse({ title, course }) {
-    return `${title}, ${course}`;
+    return [title, course].filter(Boolean).join(", ");
 }
 
 /** From the morning of the day before, a deadline is close. Midnight is the end of a day. */

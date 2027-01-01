@@ -21,14 +21,15 @@ async function readHomework() {
     const address = `${location.origin}${location.pathname}?id=${numberOf("cmid")}`;
     const list = await openHomework();
     const { title, course, due } = list?.open.find((homework) => homework.address === address)
-        ?? { title: textOf(document.querySelector("h1")), course: findCourse(), due: findDeadline() };
+        ?? { title: findTitle(), course: findCourse(), due: findDeadline() };
     const files = findFiles();
     return {
         address,
         title,
         course,
         deadline: due ? asDeadline(due) : "",
-        text: textOf(document.querySelector("#intro")),
+        text: textOf(document.querySelector("#intro .no-overflow")),  // the words of the teacher
+        isFolder: files.length > 1 && !address.includes("/mod/assign/"),  // it has files for many
         files,
         nearby: files.length ? [] : await findFilesNearby(address, title),
     };
@@ -41,6 +42,13 @@ function textOf(part) {
 /** Moodle writes the numbers of the homework and its course in the page: cmid-3 and course-2. */
 function numberOf(name) {
     return document.body.className.match(new RegExp(`\\b${name}-(\\d+)`))?.[1];
+}
+
+/** The name of this page. In some looks of Moodle, the large title is the course, and the name of
+ * the page comes below it. */
+function findTitle() {
+    const below = document.querySelector("#region-main > h2, [role=main] > h2");
+    return textOf(below ?? document.querySelector("h1"));
 }
 
 /** The name of the course. The link to it shows a short name, and has the full one in its title. */
@@ -110,7 +118,7 @@ function plain(text) {
 function findFiles() {
     const files = new Map();  // by address, so no file is there twice
     if (isPageAboutFile(location)) {
-        files.set(fileBehind(location), document.querySelector("h1").textContent.trim());
+        files.set(fileBehind(location), findTitle());
     }
     const parts = document.querySelectorAll(`
         #region-main a[href*="/pluginfile.php"],

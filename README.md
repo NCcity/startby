@@ -200,8 +200,9 @@ the folder `extension`. After every other change, press the round arrow of Start
   homework is gone from the list before its deadline, it is handed in. The extension only asks while
   the student uses Moodle, so it never keeps them signed in.
 - **Files and deadline.** It keeps the files only until StartBy has them. The rest travels in the
-  link, such as `?deadline=2027-01-20T23:59`, and `views/plan.py` fills it in. If Moodle says
-  midnight, we write 23:59 of the day before, because that is the last day to work on it.
+  link, such as `?deadline=2027-01-20T23:59`, and `views/plan.py` fills it in. That includes what the
+  teacher wrote next to the files, because it can say to solve only some of the questions. If Moodle
+  says midnight, we write 23:59 of the day before, because that is the last day to work on it.
 - **The course.** StartBy remembers which course in our list belongs to a course in Moodle. If the
   student corrects it once, the next homework of this course is right.
 
@@ -209,7 +210,8 @@ the folder `extension`. After every other change, press the round arrow of Start
 
 - StartBy reads only PDFs and pictures. If the homework is a Word file, the student saves it as a PDF.
 - If there is no file on the page of a homework, it shows the files in the same part of the course,
-  and the student ticks the right one. If the file is somewhere else, they add it in StartBy.
+  and the student ticks the right one. In a folder with several files, they also tick the one that
+  they want to plan. If the file is somewhere else, they add it in StartBy.
 - Reminders come only while Chrome runs. From 22:00 to 8:00 they wait, unless the student opens
   Moodle.
 - It doesn't work on a phone, because Chrome has no extensions there.

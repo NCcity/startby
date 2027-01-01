@@ -16,24 +16,36 @@ state = st.session_state
 
 # ---------- When the user does something ----------
 
+def plan_from_form():
+    """What the user entered, with the field names of the plans table."""
+    return {
+        **common.task_from_form("plan"),
+        "deadline": state.get("plan_deadline"),
+        "hours_per_day": state.get("plan_hours_per_day"),
+        "is_retro": False,
+    }
+
+
+def check():
+    """What is missing or wrong in the form now: a message for each of these fields."""
+    return controller.validate_plan(plan_from_form(), set(common.type_names()),
+                                    set(common.course_names()), model.current_time().date())
+
+
 def save():
     """Runs when the user presses the button. Checks, asks for an estimate, and saves."""
-    state.plan_error = None
+    state.error = None
+    state.problems = check()
+    if state.problems:
+        return
+
     plan = {
-        **common.task_from_form("plan"),
-        "deadline": state.plan_deadline,
+        **plan_from_form(),
         "due_time": hour_in_moodle(),
-        "hours_per_day": state.plan_hours_per_day,
-        "is_retro": False,
         "calendar_code": next(iter(common.my_calendars()), None),  # None starts a new calendar
         "moodle": state.get("moodle"),  # the sheet has no column for it, so it stays in the browser
     }
     today = plan["created_at"].date()
-    state.plan_problems = controller.validate_plan(
-        plan, set(common.type_names()), set(common.course_names()), today)
-    if state.plan_problems:
-        return
-
     try:
         common.add_estimate(plan, "plan")
         plan["free_hours"] = times.free_hours(plan)
@@ -47,7 +59,7 @@ def save():
         model.save_plan(plan)
     except (model.AIError, model.SheetError) as error:
         state.pop("plan_result", None)
-        state.plan_error = error
+        state.error = error
 
 
 def remember_for_next_time(plan):
@@ -56,7 +68,7 @@ def remember_for_next_time(plan):
         memory.remember("calendars", [plan["plan_code"]])
     if not times.is_connected():
         memory.remember("hours_per_day", plan["hours_per_day"])
-    if "moodle" in state:
+    if state.get("moodle", {}).get("course"):  # on some pages, Moodle does not name the course
         times.remember_course(state.moodle["course"], plan["course_id"])
 
 
@@ -100,7 +112,8 @@ NOTHING = {"deadline": None, "course_id": None, "type_id": None}
 
 def take_from_moodle():
     """Our Chrome extension puts what Moodle says about a homework in the link: its address, its
-    title, its course and its deadline, such as ?deadline=2027-01-10T23:59.
+    title, its course, its deadline, such as ?deadline=2027-01-10T23:59, and what the teacher wrote
+    next to the files.
 
     We take it out of the link, so we fill it in only once, and the user can still change it. We
     wait for the memory of the browser, because that starts the screen again. Then the field would
@@ -109,6 +122,9 @@ def take_from_moodle():
     if not state.memory_is_loaded or "homework" not in st.query_params:
         return
     state.moodle = {name: st.query_params.pop(name, "") for name in ["homework", "title", "course"]}
+    words = st.query_params.pop("text", "")
+    if words:
+        state.plan_text = words
     deadline = st.query_params.pop("deadline", "")
     try:
         state.moodle_deadline = datetime.strptime(deadline, "%Y-%m-%dT%H:%M")
@@ -131,8 +147,9 @@ def fill_in_details():
     We can replace what we filled in before, such as from the first page. What the user chose stays.
     """
     assignment = common.assignment_from_form("plan")
+    before = state.setdefault("found", NOTHING)
     if state.get("is_new"):
-        before, now = state.get("found", NOTHING), find_details(assignment)
+        now = find_details(assignment)
         if state.get("plan_deadline") in (None, before["deadline"]):
             state.plan_deadline = now["deadline"]
         if common.chosen_course("plan") in (None, before["course_id"]):
@@ -162,7 +179,7 @@ def find_details(assignment):
             found = model.find_details(**assignment, today=model.current_time().date(),
                                        in_moodle=in_moodle, courses=courses, types=types)
     except model.AIError:
-        return state.get("found", NOTHING)  # what we found before, such as on the first page
+        return state.found  # what we found before, such as on the first page
 
     known = times.moodle_courses().get(moodle.get("course"))
     course = known if known in courses else found["course_id"]
@@ -176,13 +193,12 @@ def find_details(assignment):
 
 def ask_if_we_are_right():
     """A note if the course and the kind of task are the ones that we filled in."""
-    is_our_course = common.chosen_course("plan") == state.found["course_id"]
-    is_our_type = state.plan_type == state.found["type_id"]
-    if is_our_course and is_our_type and state.plan_type is not None:
+    ours = [state.found["course_id"], state.found["type_id"]]
+    if None not in ours and ours == [common.chosen_course("plan"), state.plan_type]:
         st.caption(say("We chose the course and the kind of task for you. Are they right?"))
 
 
-def ask_deadline(problems):
+def ask_deadline():
     """The question about the deadline, and a note about the one in Moodle or the assignment."""
     # A date before today can't be chosen, and Streamlit empties the field if we fill one in
     today = model.current_time().date()
@@ -201,7 +217,7 @@ def ask_deadline(problems):
     elif found is not None and found < today and state.plan_deadline is None:
         st.caption(say("The assignment says {date}, but that day is over. Choose another one.",
                        date=f"{found:%d/%m/%Y}"))
-    common.show_problem(problems, "deadline")
+    common.show_problem(check, "deadline")
 
 
 def fill_in_free_hours():
@@ -241,7 +257,7 @@ def about_free_hours(free_hours):
                least=count(min(free_hours.values()), "hour"))
 
 
-def ask_free_hours(problems):
+def ask_free_hours():
     """The question about the free hours, and the place to connect a calendar."""
     with st.container():  # one part of the page, so the list below stays open when it changes
         note = fill_in_free_hours()
@@ -251,7 +267,7 @@ def ask_free_hours(problems):
         common.ask_hours(question, key="plan_hours_per_day")
         if note:
             st.caption(note)
-        common.show_problem(problems, "hours_per_day")
+        common.show_problem(check, "hours_per_day")
 
     title = "Your calendar is connected" if times.is_connected() else "Fill it in from my calendar"
     with st.expander(say(title), icon="📅", key="connect_calendar"):
@@ -291,8 +307,6 @@ def connect_calendar():
 
 def show_form():
     common.load_types()
-    problems = state.get("plan_problems", {})
-
     common.banner("plan", say("When do you have to start?"))
     with common.card("form"):
         st.write(say("Give us your assignment. We look at every question by itself, and work out "
@@ -301,20 +315,17 @@ def show_form():
             with st.container(key="get_extension"):
                 st.page_link("views/extension.py", icon="🧩", query_params=common.address(),
                              label=say("Is your homework in Moodle? Get our Chrome extension"))
-        common.give_assignment(problems, "plan", on_change=new_assignment)
         take_from_moodle()
+        common.give_assignment(check, "plan", on_change=new_assignment)
         fill_in_details()
-        common.choose_course(problems, "plan")
-        common.choose_type(problems, "plan")
+        common.choose_course(check, "plan")
+        common.choose_type(check, "plan")
         ask_if_we_are_right()
-        ask_deadline(problems)
-        ask_free_hours(problems)
+        ask_deadline()
+        ask_free_hours()
         if state.pop("start_now", False):
             state.saving = "plan"  # the extension brought everything, so we press the button
         common.save_button("plan", "Find my start date", common.READING, save)
-
-        if state.get("plan_error"):
-            common.show_error(state.plan_error)
 
 
 # ---------- The answer ----------
