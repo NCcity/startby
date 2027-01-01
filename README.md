@@ -21,9 +21,9 @@ To test it, go through our five [test scenarios](docs/test_scenarios.md). They n
 | `model.py` | Model | Reads and adds rows in the Google Sheet, reads the list of courses, asks the AI, reads a calendar through its link |
 | `google_account.py` | Model | The sign-in with Google: reads when the user is busy, and puts the work times in their Google Calendar |
 | `controller.py` | Controller | Adds up and corrects the estimate, counts free hours, finds the start date and the time slots, fills the calendars, checks what users type |
-| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the page `privacy.py`. `common.py` holds the parts they share, `times.py` the work times of the tasks, `change.py` the option to change a deadline or a work time, `sign_in.py` the button for the sign-in, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
+| `views/` | View | The four screens: `plan.py`, `report.py`, `my_calendar.py` and `insights.py`, and the page `privacy.py`. `common.py` holds the parts they share, `times.py` the work times of the tasks, `change.py` the option to change a task, `sign_in.py` the button for the sign-in, `memory.py` what the browser remembers, `hebrew.py` the Hebrew texts and `style.css` the look |
 | `pictures/` | View | The drawings of our clock |
-| `extension/` | | Our Chrome extension, which brings a homework from Moodle into the app |
+| `extension/` | | Our Chrome extension, which shows the app next to a homework in Moodle and reminds the student of it |
 | `app.py` | | Starts the app and handles the navigation |
 | `config.py` | | All the numbers and names, in one place |
 | `tests/` | | Checks for the controller, the model and the screens |
@@ -35,14 +35,14 @@ To test it, go through our five [test scenarios](docs/test_scenarios.md). They n
 
 The code is in `controller.py`, in this order. All the numbers are in `config.py`.
 
-1. **The estimate.** Google's AI gets the assignment, as pictures, a PDF or text. If the assignment
-   names its deadline, the AI fills it in, and the user can correct it. Then it goes through
-   every question by itself, the way an average college student would, and gives each step its
-   minutes: understanding what is asked, reading, looking things up, working it out, writing it
-   down and checking it. Trial and error gets its own minutes: being stuck, trying a wrong way
-   and correcting mistakes. The estimate is the sum of all these minutes. The number of questions
-   or pages does not count, only the work in them. The instructions for the AI are `AI_ROLE` in
-   `config.py`.
+1. **The estimate.** Google's AI gets the assignment, as pictures, a PDF or text. First it looks for
+   the deadline, the course and the kind of task. The app fills them in, and the user can correct
+   them. Then the AI goes through every question by itself, the way an average college student
+   would, and gives each step its minutes: understanding what is asked, reading, looking things up,
+   working it out, writing it down and checking it. Trial and error gets its own minutes: being
+   stuck, trying a wrong way and correcting mistakes. The estimate is the sum of all these minutes.
+   The number of questions or pages does not count, only the work in them. The instructions for the
+   AI are `DETAILS_ROLE` and `AI_ROLE` in `config.py`.
 2. **The correction.** Every report has a ratio: the real hours divided by the estimated hours. We
    use the reports of the same task type. First the reports from other courses move the starting
    factor. Then the reports from the same course correct it, so they count the most. With only a
@@ -72,7 +72,9 @@ The code is in `controller.py`, in this order. All the numbers are in `config.py
    gets the free time that is closest to it. After another deadline, the app calculates the start
    date again, and looks for new time slots for the work that is still to come. If the user chose a
    time slot by hand, they all stay, as long as they end before the new deadline. If the deadline
-   has an hour, new time slots end at least half an hour before it.
+   has an hour, new time slots end at least half an hour before it. The user can also correct the
+   course and the kind of a task. That does not change its hours, but the report about it then counts
+   for the right course and kind.
 7. **From here to the user's calendar.** After the sign-in with Google, one button puts all the
    time slots and the deadline in a new calendar with the name StartBy. If the user then chooses
    another day or time, reports their time or deletes the task, they change there too. Without the
@@ -123,8 +125,9 @@ The user can delete a task on the screen **Calendar**. The app only ever adds ro
 the task's row stays in `plans`, and its code goes to the tab `deleted`. To bring a task back,
 delete its row in that tab. A deleted task never has a report, so it doesn't change the results.
 
-It is the same with another deadline: the row in `plans` keeps the first one, and the new one goes
-to the tab `changes`. If a task has more than one row there, the last one counts.
+It is the same with another deadline, another course or another kind of task: the row in `plans`
+stays as it was, and the new values go to the tab `changes`. If a task has more than one row there,
+the last one counts.
 
 To connect a calendar, the user can sign in with Google. They allow StartBy to see when they are
 busy, and to make a calendar of its own. The app can't see what their events are about, and it can't
@@ -145,10 +148,20 @@ To try the app, use one of our invented assignments:
 
 ## The Chrome extension for Moodle
 
-With our extension, a student opens the page of a homework in Moodle and presses the button of
-StartBy. A small window shows the files of the homework and its deadline. One more press opens
-StartBy with both of them filled in. It needs no permission from the university, because it works
-with the sign-in that the student already has in Moodle, and it changes nothing there.
+On the page of a homework in Moodle, the student presses our clock. StartBy opens in a panel next to
+the page, and Moodle gives it everything: the files, the exact deadline, the title and the name of
+the course. The AI finds the course in our list and the kind of task, and the answer comes by itself.
+Only the first time, the student also types how many free hours a day they have. It needs no
+permission from the university, because it works with the sign-in that the student already has in
+Moodle, and it changes nothing there.
+
+The extension also shows reminders, and each of them only once:
+
+| The reminder | When it comes | A press on it opens |
+|---|---|---|
+| How long did it take? | The homework is handed in, or its deadline is over | The screen **Report time** |
+| The deadline is close | From the morning of the day before | The homework in Moodle |
+| When do you have to start? | A homework in Moodle is due within two weeks and has no plan | The homework with our panel |
 
 **To install it,** on a computer with Chrome:
 
@@ -159,25 +172,39 @@ with the sign-in that the student already has in Moodle, and it changes nothing 
 4. Click the puzzle piece next to the address bar, and then the pin next to **StartBy for Moodle**.
    Now the clock stays in the toolbar.
 
+To get a new version, replace the files in the folder. Then press the round arrow of StartBy for
+Moodle on the page `chrome://extensions`.
+
 **How it works:**
 
 | File | Where it runs | What it does |
 |---|---|---|
 | `manifest.json` | | Tells Chrome the name of the extension and what it may do |
-| `popup.js` | In the small window | Shows what the page has, gets the files and opens StartBy |
-| `moodle.js` | In the Moodle page | Finds the files of the teacher and the deadline, and downloads the files |
-| `startby.js` | In StartBy | Waits until the app is ready, and puts the files in its field for files |
+| `panel.js` | In the panel | Reads the homework on the page, gets its files and shows StartBy with it |
+| `moodle.js` | In the Moodle page | Finds the files of the teacher, the course and the deadline, and asks Moodle which homework is open |
+| `startby.js` | In StartBy | Waits until the app is ready and puts the files in its field for files. Tells the reminders which tasks the student has |
+| `background.js` | In the background | Opens the panel, remembers which homework is open and shows the reminders |
+| `reminders.js` | In the background | Decides which reminders fit now, and writes them |
 
-The extension can look at a page only after the student presses its button there. It keeps the files
-only until StartBy has them. The deadline travels in the link, such as `?deadline=2027-01-20`, and
-`views/plan.py` fills it in. If Moodle says midnight, we take the day before, because that is the
-last day to work on it.
+- **What it may see.** The extension can look at a page only after the student presses the clock
+  there. With the button **Remind me of homework in Moodle**, the student can also allow it to look
+  at every page of their Moodle. Then it knows about new homework as soon as they open Moodle.
+- **Files and deadline.** It keeps the files only until StartBy has them. The rest travels in the
+  link, such as `?deadline=2027-01-20T23:59`, and `views/plan.py` fills it in. If Moodle says
+  midnight, we write 23:59 of the day before, because that is the last day to work on it.
+- **Open homework.** Moodle's own dashboard has a list of the homework that is still to do, and the
+  extension asks for the same list. If a homework is gone from it before its deadline, it is handed
+  in. It only asks while the student uses Moodle, so it never keeps them signed in.
+- **The course.** StartBy remembers which course in our list belongs to a course in Moodle. If the
+  student corrects it once, the next homework of this course is right.
 
 **What it can't do:**
 
 - StartBy reads only PDFs and pictures. If the homework is a Word file, the student saves it as a PDF.
-- If the teacher put the file somewhere else in the course, and not on the page of the homework or
-  behind a link in its text, the student adds it in StartBy.
+- If there is no file on the page of a homework, it shows the files in the same part of the course,
+  and the student ticks the right one. If the file is somewhere else, they add it in StartBy.
+- Reminders come only while Chrome runs. From 22:00 to 8:00 they wait, unless the student opens
+  Moodle.
 - It doesn't work on a phone, because Chrome has no extensions there.
 - Moodle can look a little different at every university. We tried the extension with Moodle 4.5 and
   5.0, in English and in Hebrew.
@@ -222,6 +249,8 @@ repository, the branch `main` and the file path `notebook/analysis.ipynb`.
    happen to the app's data.
 2. In the copy, open the tab `plans` and delete the column `calendar_code`. It shows which tasks
    belong to the same student, and the analysis doesn't need it.
+   If the last row of a task in the tab `changes` has another `course_id` or `type_id`, copy them to
+   its row in `plans`, because the student has corrected them.
 3. In the same tab, choose **File > Download > Comma-separated values (.csv)**. Do this in the tab
    `reports` too, and rename the two files to `plans.csv` and `reports.csv`. Don't save them with
    Excel, because it can change the codes and the dates.

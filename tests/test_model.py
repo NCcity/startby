@@ -168,6 +168,18 @@ def test_the_last_deadline_counts_and_the_row_of_the_plan_stays_the_same(tabs):
     assert tabs["changes"].records[0]["changed_at"][:10] == str(model.current_time().date())
 
 
+def test_the_hour_of_a_new_task_counts_until_the_user_changes_it(tabs):
+    code = save_example_plan()
+    due_time = model.TABLES["plans"].index("due_time")
+    for cell, hour in [("14:00", "14:00"), ("2 pm", ""), (0.5, "")]:
+        tabs["plans"].rows[0][due_time] = cell
+        model.read_tables.clear()
+        assert list(model.load_plans()["due_time"]) == [hour]
+    tabs["plans"].rows[0][due_time] = "14:00"
+    change_example_plan(code, 15)  # without an hour
+    assert list(model.load_plans()["due_time"]) == [""]
+
+
 def test_the_last_course_and_the_last_kind_count_too(tabs):
     code = save_example_plan()
     change_example_plan(code, 20, course_id="E5706", type_id="T3")

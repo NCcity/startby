@@ -31,17 +31,16 @@ import config
 # The five tables in the sheet and their fields. Each table is one tab.
 # plans.type_id refers to task_types, plans.course_id refers to the courses in
 # data/courses.csv, and the plan_code in the last three tables refers to plans.
-# Add new fields only at the end of a list.
+# due_time is the hour of a deadline, such as 14:00. Add new fields only at the end of a list.
 TABLES = {
     "task_types": ["type_id", "name", "start_factor"],
     "plans": ["plan_code", "created_at", "course_id", "type_id", "estimated_hours",
               "factor_used", "expected_hours", "deadline", "hours_per_day", "start_by",
-              "is_retro", "own_hours", "source", "calendar_code"],
+              "is_retro", "own_hours", "source", "calendar_code", "due_time"],
     "reports": ["report_id", "submitted_at", "plan_code", "actual_hours", "on_time", "source"],
     "deleted": ["plan_code", "deleted_at"],  # the plans that a user deleted
-    # The plans that the user changed. due_time is the hour of the deadline, such as 14:00
     "changes": ["plan_code", "changed_at", "deadline", "due_time", "start_by", "course_id",
-                "type_id"],
+                "type_id"],  # the plans that the user changed
 }
 
 # The rows we write ourselves when a tab is new
@@ -175,6 +174,12 @@ def to_dates(table, columns):
     return table
 
 
+def to_hours(column):
+    """Turn a column into hours such as 14:00. Empty or broken cells become an empty text."""
+    hours = pd.to_datetime(column.astype(str), format="%H:%M", errors="coerce")
+    return hours.dt.strftime("%H:%M").fillna("")
+
+
 def to_israel_time(column):
     """Turn a column of saved times into real times, in Israel time."""
     times = pd.to_datetime(column, format="ISO8601", utc=True, errors="coerce")
@@ -219,17 +224,15 @@ def load_plans():
 def with_changes(plans):
     """The same plans, but if the user changed one, the last change counts.
 
-    The field due_time is the hour of the deadline, or an empty text if we don't know it. The
-    oldest changes have no course and no kind of task, because then they could not change.
+    The oldest changes have no course and no kind of task, because then they could not change.
     """
     changes = to_dates(read_table("changes"), ["deadline", "start_by"])
-    hours = pd.to_datetime(changes["due_time"].astype(str), format="%H:%M", errors="coerce")
-    changes["due_time"] = hours.dt.strftime("%H:%M").fillna("")
     changes = changes.dropna(subset=["deadline", "start_by"]).set_index("plan_code")
     for field in ["course_id", "type_id"]:
         changes[field] = changes[field].replace("", None)
+    for table in [plans, changes]:
+        table["due_time"] = to_hours(table["due_time"])
 
-    plans["due_time"] = ""
     for field in ["deadline", "due_time", "start_by", "course_id", "type_id"]:
         new = changes[field].dropna().to_dict()  # after many changes, it keeps the last one
         plans[field] = [new.get(plan_code, old)

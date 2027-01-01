@@ -1,7 +1,7 @@
 """VIEW: plan a task. This is the home screen."""
 
 import html
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 
 import streamlit as st
 
@@ -22,6 +22,7 @@ def save():
     plan = {
         **common.task_from_form("plan"),
         "deadline": state.plan_deadline,
+        "due_time": hour_in_moodle(),
         "hours_per_day": state.plan_hours_per_day,
         "is_retro": False,
         "calendar_code": next(iter(common.my_calendars()), None),  # None starts a new calendar
@@ -99,7 +100,7 @@ NOTHING = {"deadline": None, "course_id": None, "type_id": None}
 
 def take_from_moodle():
     """Our Chrome extension puts what Moodle says about a homework in the link: its address, its
-    title, its course and its deadline, such as ?deadline=2027-01-10.
+    title, its course and its deadline, such as ?deadline=2027-01-10T23:59.
 
     We take it out of the link, so we fill it in only once, and the user can still change it. We
     wait for the memory of the browser, because that starts the screen again. Then the field would
@@ -108,11 +109,20 @@ def take_from_moodle():
     if not state.memory_is_loaded or "homework" not in st.query_params:
         return
     state.moodle = {name: st.query_params.pop(name, "") for name in ["homework", "title", "course"]}
+    deadline = st.query_params.pop("deadline", "")
     try:
-        deadline = date.fromisoformat(st.query_params.pop("deadline", ""))
+        state.moodle_deadline = datetime.strptime(deadline, "%Y-%m-%dT%H:%M")
     except ValueError:
         return  # Moodle has no deadline, so we look for it in the assignment
-    state.plan_deadline = state.moodle_deadline = deadline
+    state.plan_deadline = state.moodle_deadline.date()
+
+
+def hour_in_moodle():
+    """The hour of the deadline, or an empty text if we don't know it or if it is over."""
+    deadline = state.get("moodle_deadline")
+    if deadline is None or deadline.date() != state.plan_deadline:
+        return ""
+    return f"{deadline:%H:%M}" if deadline > model.current_time().replace(tzinfo=None) else ""
 
 
 def fill_in_details():
@@ -180,6 +190,7 @@ def ask_deadline(problems):
                   max_value=today + timedelta(days=config.MAX_DEADLINE_DAYS),
                   format="DD/MM/YYYY", key="plan_deadline")
     found, in_moodle = state.found["deadline"], state.get("moodle_deadline")
+    in_moodle = in_moodle and in_moodle.date()
     if state.plan_deadline is not None and state.plan_deadline == in_moodle:
         st.caption(say("This date comes from Moodle. Is it right?"))
     elif found is not None and found == state.plan_deadline:
