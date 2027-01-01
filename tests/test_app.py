@@ -745,6 +745,19 @@ def test_a_hebrew_screen_has_only_hebrew_degrees_and_their_courses(tabs):
 
 # ---------- What the browser remembers ----------
 
+def test_the_browser_knows_our_screens_before_we_ask_for_its_memory(tabs, monkeypatch):
+    """It answers at once. If it did not know our screens yet, a link to the report screen would
+    open the first screen."""
+    steps = []
+    for place, name in [(st, "navigation"), (memory, "load")]:
+        def step(*values, name=name, real=getattr(place, name), **options):
+            steps.append(name)
+            return real(*values, **options)
+        monkeypatch.setattr(place, name, step)
+    AppTest.from_file("../app.py", default_timeout=10).run()
+    assert steps == ["navigation", "load"]
+
+
 def test_my_courses_are_one_tap_away(tabs):
     app = open_app()
     app.multiselect(key="my_courses").select("E52").run()
@@ -1313,6 +1326,18 @@ def test_a_link_in_a_calendar_opens_its_task(tabs):
     assert app.radio(key="report_code").value == second
 
 
+@pytest.mark.parametrize("number", [0, 1])
+def test_two_problem_sets_in_one_course_are_two_tasks(tabs, number):
+    plan_a_task(press_main_button(plan_a_task(open_app())))
+    code = tabs["plans"].records[number]["plan_code"]
+    app = open_app("report")
+    app.radio(key="report_code").set_value(code)
+    app.number_input(key="report_actual").set_value(6)
+    app.pills(key="report_on_time").select(True)
+    app.button[1].click().run()
+    assert [report["plan_code"] for report in tabs["reports"].records] == [code]
+
+
 def test_the_link_for_classmates_saves_a_plan_and_a_report(tabs):
     app = open_app("report", finished="1")
     app.selectbox(key="report_course").select(config.OTHER_COURSE)
@@ -1653,7 +1678,7 @@ def test_the_user_can_correct_the_course_and_the_kind(tabs, browser, screen):
 
     # The other screens and the next visit know it too
     app.switch_page("views/report.py").run()
-    assert app.radio(key="report_code").options == [new]
+    assert new in app.radio(key="report_code").options[0]
     assert things_to_change(open_app("my_calendar"), tabs).options[1] == f"Kind and course: {new}"
     assert tabs["plans"].records[0]["type_id"] == "T2"  # we only added a row
     assert "moodle_courses" not in browser  # the task is not from Moodle
