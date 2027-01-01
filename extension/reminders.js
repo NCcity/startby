@@ -53,13 +53,13 @@ function isSoon(due, now) {
     return now >= new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1).getTime();
 }
 
-/** A moment such as Wednesday, January 20, 23:59. Midnight is the end of a day, 24:00. */
+/** A moment such as Wednesday, January 20, 23:59. We call midnight 23:59, as in moodle.js. */
 function longDate(due, language) {
     const isMidnight = new Date(due).getHours() === 0 && new Date(due).getMinutes() === 0;
-    const day = new Date(isMidnight ? due - 1 : due);
-    const date = day.toLocaleDateString(language, { weekday: "long", day: "numeric", month: "long" });
-    const hour = new Date(due).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-    return `${date}, ${isMidnight ? "24:00" : hour}`;
+    const moment = new Date(isMidnight ? due - 1 : due);
+    const day = moment.toLocaleDateString(language, { weekday: "long", day: "numeric", month: "long" });
+    const hour = moment.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    return `${day}, ${hour}`;
 }
 
 /** What Chrome shows: one notification for all reminders of the same kind. */

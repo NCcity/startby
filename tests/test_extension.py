@@ -4,6 +4,7 @@ Most of them run its files with Node.js. Without Node.js, pytest skips them.
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -60,32 +61,34 @@ def test_every_text_is_there_in_both_languages(name):
 # ---------- Moodle's dates ----------
 
 def run_in_node(code, *values, files=("moodle.js",)):
-    """Run files of the extension and then this line of JavaScript, which can use the values."""
+    """Run files of the extension and then this line of JavaScript, which can use the values. It
+    is the time of Israel there."""
     scripts = [(TESTS / name if name.startswith("pretend") else EXTENSION / name).read_text("utf-8")
                for name in files]
     scripts.append(f"const values = {json.dumps(values)};")
     scripts.append(f"console.log(JSON.stringify(await {code}));")
     answer = subprocess.run(["node", "--input-type=module"], input="\n".join(scripts),
-                            capture_output=True, encoding="utf-8")
+                            capture_output=True, encoding="utf-8",
+                            env={**os.environ, "TZ": "Asia/Jerusalem"})
     assert answer.returncode == 0, answer.stderr
     return json.loads(answer.stdout)
 
 
 @needs_node
-@pytest.mark.parametrize("text, day, hour", [
-    ("Due: Wednesday, 20 January 2027, 11:59 PM", "2027-01-20", "23:59"),
-    ("Due: Wednesday, January 20, 2027, 11:59 PM", "2027-01-20", "23:59"),
-    ("Due: Thursday, 28 January 2027, 12:00 PM", "2027-01-28", "12:00"),
-    ("Due: Saturday, 1 May 2027, 9:05 AM", "2027-05-01", "09:05"),
-    ("עד: יום רביעי, 20 ינואר 2027, 23:59", "2027-01-20", "23:59"),
-    ("עד: יום שני, 1 במרץ 2027, 08:30", "2027-03-01", "08:30"),
+@pytest.mark.parametrize("text, date", [
+    ("Due: Wednesday, 20 January 2027, 11:59 PM", "2027-01-20T23:59"),
+    ("Due: Wednesday, January 20, 2027, 11:59 PM", "2027-01-20T23:59"),
+    ("Due: Thursday, 28 January 2027, 12:00 PM", "2027-01-28T12:00"),
+    ("Due: Saturday, 1 May 2027, 9:05 AM", "2027-05-01T09:05"),
+    ("עד: יום רביעי, 20 ינואר 2027, 23:59", "2027-01-20T23:59"),
+    ("עד: יום שני, 1 במרץ 2027, 08:30", "2027-03-01T08:30"),
     # Midnight is the end of the day before
-    ("Due: Friday, 5 February 2027, 12:00 AM", "2027-02-04", "24:00"),
-    ("עד: יום שישי, 1 ינואר 2027, 00:00", "2026-12-31", "24:00"),
-    ("Due: Friday, 5 February 2027, 12:30 AM", "2027-02-05", "00:30"),
+    ("Due: Friday, 5 February 2027, 12:00 AM", "2027-02-04T23:59"),
+    ("עד: יום שישי, 1 ינואר 2027, 00:00", "2026-12-31T23:59"),
+    ("Due: Friday, 5 February 2027, 12:30 AM", "2027-02-05T00:30"),
 ])
-def test_it_reads_a_date(text, day, hour):
-    assert run_in_node("readDate(values[0])", text) == {"day": day, "hour": hour}
+def test_it_reads_a_date(text, date):
+    assert run_in_node("readDate(values[0])", text) == date
 
 
 @needs_node
@@ -108,7 +111,7 @@ def deadline_on(*lines):
     ("Opened:", "Due:"), ("Opens:", "Closes:"), ("נפתח:", "עד:"), ("תאריך פתיחה:", "מועד הגשה:")])
 def test_the_deadline_is_not_the_day_when_the_homework_opens(opening, due):
     first, last = (opening, "1 January 2027, 8:00 AM"), (due, "20 January 2027, 11:59 PM")
-    assert deadline_on(first, last)["day"] == "2027-01-20"
+    assert deadline_on(first, last) == "2027-01-20T23:59"
     assert deadline_on(first) is None
 
 
@@ -237,11 +240,10 @@ def test_a_planned_homework_is_not_there_twice():
 @needs_node
 @pytest.mark.parametrize("language, due, text", [
     ("en", "2027-01-20T23:59:00", "Wednesday, January 20, 23:59"),
-    ("en", "2027-01-21T00:00:00", "Wednesday, January 20, 24:00"),
+    ("en", "2027-01-21T00:00:00", "Wednesday, January 20, 23:59"),
     ("he", "2027-01-20T14:30:00", "יום רביעי, 20 בינואר, 14:30"),
 ])
 def test_it_writes_a_deadline(language, due, text):
-    """Here, the times are in the time zone of this computer."""
     code = "longDate(new Date(values[0]).getTime(), values[1])"
     assert run_in_node(code, due, language, files=["reminders.js"]) == text
 

@@ -180,7 +180,7 @@ function asText(file) {
 
 // ---------- The deadline ----------
 
-/** The deadline in Moodle's list of dates, such as { day: "2027-01-20", hour: "23:59" }, or null.
+/** The deadline in Moodle's list of dates, such as 2027-01-20T23:59, or null.
  *
  * Above every homework, Moodle writes when it opens and when it is due. We can't know the exact
  * words, because every university can choose its own. So we leave out the day when it opens, and
@@ -212,11 +212,8 @@ function readDate(text) {
     if (/AM|לפנה/.test(text) && hour === 12) hour = 0;
     if (/PM|אחה/.test(text) && hour < 12) hour += 12;
 
-    // Midnight is the end of the day before
+    // Midnight is the end of the day before, so we call it 23:59 to make this clear
     const isMidnight = hour === 0 && time[2] === "00";
-    const date = new Date(Date.UTC(year[0], month, isMidnight ? day[0] - 1 : day[0]));
-    return {
-        day: date.toISOString().slice(0, 10),
-        hour: isMidnight ? "24:00" : `${String(hour).padStart(2, "0")}:${time[2]}`,
-    };
+    const minutes = isMidnight ? -1 : Number(time[2]);
+    return new Date(Date.UTC(year[0], month, day[0], hour, minutes)).toISOString().slice(0, 16);
 }

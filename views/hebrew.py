@@ -305,17 +305,26 @@ TEXTS = {
         "הבינה המלאכותית של Google קוראת אותה כדי לחשב את הזמן, ו-Google עשויה להשתמש בה כדי לשפר את "
         "המוצרים שלה. אנחנו לא שומרים אותה.",
     "If you use our Chrome extension": "אם משתמשים בתוסף שלנו ל-Chrome",
-    "It looks at a page in Moodle only when you press its button there. It works with the sign-in that "
-    "you already have, and it doesn't see your password. It brings the files that you choose and the "
-    "deadline to StartBy, and then forgets the files.":
-        "הוא מסתכל על עמוד ב-Moodle רק כשלוחצים שם על הכפתור שלו. הוא משתמש בהתחברות שכבר יש לכם, ולא "
-        "רואה את הסיסמה שלכם. הוא מביא ל-StartBy את הקבצים שבחרתם ואת מועד ההגשה, ואז שוכח את "
-        "הקבצים.",
+    "When you press its button on the page of a homework in Moodle, it brings the homework to StartBy: "
+    "its files or its text, its title, its course and its deadline. It works with the sign-in that you "
+    "already have, and it doesn't see your password. Google's AI gets the title and the name of the "
+    "course too, but we don't save them.\n\n"
+    "For the reminders, it keeps a list of your open homework in your browser. If you press **Remind "
+    "me of homework in Moodle**, it also looks for new homework whenever you open a page of your "
+    "Moodle. To delete the list, remove the extension.":
+        "כשלוחצים על הכפתור שלו בעמוד של מטלה ב-Moodle, הוא מביא את המטלה ל-StartBy: את הקבצים או "
+        "הטקסט שלה, את הכותרת, את הקורס ואת מועד ההגשה. הוא משתמש בהתחברות שכבר יש לכם, ולא רואה את "
+        "הסיסמה שלכם. הבינה המלאכותית של Google מקבלת גם את הכותרת ואת שם הקורס, אבל אנחנו לא שומרים "
+        "אותם.\n\n"
+        "בשביל התזכורות הוא שומר בדפדפן שלכם רשימה של המטלות הפתוחות. אם לוחצים על **תזכירו לי מטלות "
+        "מ-Moodle**, הוא גם מחפש מטלות חדשות בכל פעם שאתם פותחים עמוד ב-Moodle שלכם. כדי למחוק את "
+        "הרשימה, הסירו את התוסף.",
     "What stays in your browser": "מה נשאר בדפדפן שלכם",
-    "This phone or computer remembers your courses, the codes of your tasks, your work times and the "
-    "connection to your calendar. To delete them, delete the data of this site in your browser.":
-        "הטלפון או המחשב הזה זוכר את הקורסים שלכם, את קודי המטלות, את זמני העבודה ואת החיבור ליומן. "
-        "כדי למחוק אותם, מחקו בדפדפן את הנתונים של האתר הזה.",
+    "This phone or computer remembers your courses, your tasks with their deadlines, your work times, "
+    "your free hours and the connection to your calendar. To delete them, delete the data of this site "
+    "in your browser.":
+        "הטלפון או המחשב הזה זוכר את הקורסים שלכם, את המטלות עם מועדי ההגשה, את זמני העבודה, את השעות "
+        "הפנויות ואת החיבור ליומן. כדי למחוק אותם, מחקו בדפדפן את הנתונים של האתר הזה.",
     "If you connect a calendar with its link": "אם מחברים יומן דרך הקישור שלו",
     "We only look at when your events start and end, and we save nothing.":
         "אנחנו בודקים רק מתי האירועים מתחילים ונגמרים, ולא שומרים כלום.",

@@ -67,7 +67,7 @@ function useLanguage(code) {
 
 /** Show a screen of StartBy. The values go into the link, and StartBy fills them in. */
 function openStartBy(screen, values = {}) {
-    const link = new URL(screen, STARTBY);
+    const link = new URL(STARTBY + screen);
     const all = { embed: "true", lang: language, ...values };
     for (const [name, value] of Object.entries(all)) link.searchParams.set(name, value);
     startby.src = link.href;
@@ -168,7 +168,7 @@ async function bringToStartBy(tabId, homework) {
         homework: homework.address,
         title: homework.title,
         course: homework.course,
-        deadline: homework.deadline?.day ?? "",
+        deadline: homework.deadline ?? "",
     });
 }
 
