@@ -66,9 +66,6 @@ if "lang" in st.query_params:
 state.setdefault("test_mode", False)
 state.setdefault("hebrew", False)
 
-memory.load()
-memory.save("start")
-
 
 def change_language():
     state.hebrew = not state.hebrew
@@ -87,6 +84,11 @@ pages = {
 extension = st.Page("views/extension.py", title=say("StartBy for Moodle"), icon="🧩")
 privacy = st.Page("views/privacy.py", title=say("Privacy and terms"), icon="🔒")
 current_page = st.navigation([*pages.values(), extension, privacy], position="hidden")
+
+# This comes after the line above, because the browser answers at once. If it did not know our
+# screens by then, a link to another screen would open the first one.
+memory.load()
+memory.save("start")
 
 st.html(FOLDER / "views" / "style.css")
 if state.hebrew:

@@ -130,8 +130,13 @@ def show_my_tasks():
 
 
 def choose_task(tasks):
-    """The list of the open tasks, each with its deadline."""
-    names = {task["plan_code"]: common.task_name(task) for task in tasks}
+    """The list of the open tasks, each with its deadline.
+
+    Streamlit knows each line by its text. So the plan code is there too, or two problem sets in
+    one course would be the same task.
+    """
+    names = {task["plan_code"]: f"{common.task_name(task)} :gray[{task['plan_code']}]"
+             for task in tasks}
     deadlines = [say("Deadline: {date}", date=common.deadline_of(task)) for task in tasks]
     if state.get("report_code") not in names:
         state.report_code = tasks[0]["plan_code"] if len(tasks) == 1 else None
