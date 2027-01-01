@@ -1,4 +1,4 @@
-"""A part of two screens: change the deadline of a task, or one of its work times."""
+"""A part of two screens: change a task, such as its deadline or one of its work times."""
 
 from datetime import time, timedelta
 
@@ -10,22 +10,24 @@ import model
 from views import common, memory, times
 from views.common import say
 
-DEADLINE = "deadline"  # the first thing that the user can change. The others are the work times
+# The first two things that the user can change. The others are the work times
+DEADLINE = "deadline"
+COURSE = "course"
 
 state = st.session_state
 
 
 def change_task(task):
-    """The place where the user changes the deadline, or any work time that is still to come."""
+    """The place where the user changes the deadline, the course, or a work time to come."""
     plan_code = task["plan_code"]
     slots = {start.isoformat(): (start, end)
              for start, end in controller.slots_to_come(task["slots"], model.current_time())}
     names = {DEADLINE: say("Deadline: {date}", date=common.deadline_of(task)),
+             COURSE: say("Kind and course: {task}", task=common.task_name(task)),
              **{start: times.name_of_slot(slot) for start, slot in slots.items()}}
 
     # With a key, this part stays open when something above it changes
-    with st.expander(say("Change the deadline or a work time"), icon="✏️",
-                     key=f"changes_{plan_code}"):
+    with st.expander(say("Change this task"), icon="✏️", key=f"changes_{plan_code}"):
         key = f"change_{plan_code}"
         # We set the answer again in every run, so the list also shows its new name after a change
         state[key] = state[key] if state.get(key) in names else None
@@ -34,6 +36,8 @@ def change_task(task):
                               key=key)
         if choice == DEADLINE:
             ask_new_deadline(task)
+        elif choice == COURSE:
+            ask_new_course(task)
         elif choice is not None:
             ask_new_time(task, slots[choice])
         if plan_code not in times.tasks_in_google():
@@ -77,19 +81,58 @@ def save_deadline(task, day, hour):
     changed.update(controller.recommend(  # the expected hours are corrected already, so times 1
         task["expected_hours"], 1, day, task["hours_per_day"], now.date(), changed["free_hours"]))
     try:
-        model.change_deadline(changed)
+        save_change(changed)
     except model.SheetError as error:
         st.error(say(str(error)))
         return
 
-    if state.get("plan_result", {}).get("plan_code") == plan_code:
-        state.plan_result = {**state.plan_result, **changed}  # the answer on the other screen
     # The times that the user chose by hand stay, unless they are all over
     to_come = controller.slots_to_come(task["slots"], now)
     times_stay = plan_code in times.chosen_by_hand() and to_come
     if day != task["deadline"] and not times_stay:
         times.plan_again(changed)
     st.toast(say("The new deadline is saved."), icon="✅")
+    st.rerun()
+
+
+def save_change(task):
+    """Save the task as it is now. If it is the one with the answer, that screen changes too."""
+    model.change_plan(task)
+    if state.get("plan_result", {}).get("plan_code") == task["plan_code"]:
+        state.plan_result = {**state.plan_result, **task}
+
+
+# ---------- Another course or kind ----------
+
+def ask_new_course(task):
+    """The right kind of task and the right course, if the AI or the user chose a wrong one."""
+    types, courses = common.type_names(), common.course_names(common.courses_in_my_language())
+    with st.form(f"course_{task['plan_code']}", border=False):
+        type_id = st.selectbox(say("What kind of task is it?"), list(types),
+                               index=place_in(types, task["type_id"]), format_func=types.get)
+        course_id = st.selectbox(say("Which course is the task for?"), list(courses),
+                                 index=place_in(courses, task["course_id"]),
+                                 format_func=courses.get, placeholder=say("Search for the course"))
+        if st.form_submit_button(say("Save"), width="stretch") and type_id and course_id:
+            save_course(task, type_id, course_id)
+
+
+def place_in(names, code):
+    """The place of a code in our list, or None. An English course is not in the Hebrew list."""
+    return list(names).index(code) if code in names else None
+
+
+def save_course(task, type_id, course_id):
+    """Runs when the user presses Save. The estimate stays, because the assignment is the same."""
+    in_moodle = (memory.recall("tasks") or {}).get(task["plan_code"], {}).get("course")
+    try:
+        save_change({**task, "type_id": type_id, "course_id": course_id})
+    except model.SheetError as error:
+        st.error(say(str(error)))
+        return
+    if in_moodle:
+        times.remember_course(in_moodle, course_id)
+    st.toast(say("The change is saved."), icon="✅")
     st.rerun()
 
 

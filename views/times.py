@@ -178,12 +178,37 @@ def replace_slot(plan_code, old_slots, new_slot):
         remember_slots(plan_code, sorted([*others, new_slot]))
 
 
+def remember_task(task):
+    """Keep what our Chrome extension needs to remind the user of this task."""
+    tasks = memory.recall("tasks") or {}
+    plan_code = task["plan_code"]
+    about = {
+        **(task.get("moodle") or tasks.get(plan_code, {})),  # only a new task has it with it
+        "name": common.task_name(task),
+        "deadline": common.deadline_of(task),
+        "due": controller.due_moment(task, model.current_time()).isoformat(),
+    }
+    if about != tasks.get(plan_code):
+        memory.remember("tasks", {**tasks, plan_code: about})
+
+
+def moodle_courses():
+    """Our course for each course in Moodle that we know: a dictionary by its name in Moodle."""
+    return memory.recall("moodle_courses") or {}
+
+
+def remember_course(in_moodle, course_id):
+    """Remember our course for a course in Moodle, so the next homework there gets it too."""
+    memory.remember("moodle_courses", {**moodle_courses(), in_moodle: course_id})
+
+
 def slots_of(task):
     """The time slots of a task.
 
     We look for new ones if this phone or computer has none yet, or if the user chose an earlier
     deadline, maybe on another one.
     """
+    remember_task(task)
     slots = my_slots().get(task["plan_code"])
     if not slots or controller.ends_too_late(slots, task, model.current_time()):
         plan_again(task)
@@ -192,15 +217,18 @@ def slots_of(task):
 
 def my_tasks(plans, reports):
     """The user's open tasks, each with its time slots."""
-    # Maybe the user finished or deleted some on another phone or computer
-    closed = {*reports["plan_code"], *model.deleted_plans()}
-    for plan_code in closed & {*my_times(), *tasks_in_google()}:
-        forget_task(plan_code)
-
+    forget_closed_tasks(reports)
     tasks = controller.open_tasks(common.my_calendars(), plans, reports)
     for task in tasks:
         task["slots"] = slots_of(task)
     return tasks
+
+
+def forget_closed_tasks(reports):
+    """Maybe the user finished or deleted some tasks on another phone or computer."""
+    closed = {*reports["plan_code"], *model.deleted_plans()}
+    for plan_code in closed & {*my_times(), *tasks_in_google()}:
+        forget_task(plan_code)
 
 
 def forget_task(plan_code):
@@ -208,7 +236,7 @@ def forget_task(plan_code):
     if plan_code in tasks_in_google() and not sign_in.send_events(plan_code, []):
         state.google_problem = ("We can't reach Google Calendar right now. This task is still "
                                 "there, so please delete it yourself.")
-    for name in ["in_google", "times", "first_days", "first_times", "by_hand"]:
+    for name in ["in_google", "times", "first_days", "first_times", "by_hand", "tasks"]:
         memory.remember(name, without(plan_code, memory.recall(name) or {}))
     if state.get("plan_result", {}).get("plan_code") == plan_code:
         del state.plan_result

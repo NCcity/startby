@@ -101,6 +101,7 @@ def show_my_tasks():
         state.report_code = st.query_params.pop("code")
         common.open_calendar(state.report_code, plans)
 
+    times.forget_closed_tasks(reports)
     tasks = controller.open_tasks(common.my_calendars(), plans, reports)
     if tasks:
         with common.card("form"):

@@ -1,11 +1,18 @@
 {
   "manifest_version": 3,
   "name": "StartBy for Moodle",
-  "version": "1.0",
-  "description": "Brings a homework from Moodle into StartBy, with its PDF and its deadline.",
+  "version": "2.0",
+  "description": "Shows next to your homework in Moodle how long it takes and when to start, and reminds you of its deadline.",
+  "minimum_chrome_version": "116",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
-  "action": { "default_title": "Plan this homework in StartBy", "default_popup": "popup.html" },
-  "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage"],
+  "action": { "default_title": "When do I have to start?" },
+  "side_panel": { "default_path": "panel.html" },
+  "background": { "service_worker": "background.js" },
+  "permissions": [
+    "activeTab", "alarms", "notifications", "scripting", "sidePanel", "storage", "unlimitedStorage"
+  ],
+  "host_permissions": ["https://startby-app.streamlit.app/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "content_scripts": [
     { "matches": ["https://startby-app.streamlit.app/*"], "js": ["startby.js"], "all_frames": true }
   ]

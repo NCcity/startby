@@ -21,7 +21,7 @@ from streamlit.testing.v1 import AppTest
 import config
 import google_account
 import model
-from pretend_ai import QUESTIONS, make_question
+from pretend_ai import QUESTIONS, make_details, make_question
 from pretend_google import PretendGoogle, make_event
 from pretend_sheet import BrokenTab
 from views import change, common, memory, sign_in, times
@@ -163,11 +163,11 @@ def test_the_deadline_in_the_assignment_is_filled_in(tabs, monkeypatch):
     deadline = model.current_time().date() + timedelta(days=9)
     asked = []
 
-    def find_deadline(**assignment):
+    def find_details(**assignment):
         asked.append(assignment)
-        return deadline
+        return make_details(deadline)
 
-    monkeypatch.setattr(model, "find_deadline", find_deadline)
+    monkeypatch.setattr(model, "find_details", find_details)
     app = open_app()
     app.file_uploader(key="plan_files").upload("page 1.jpg", picture()).run()
     assert app.date_input(key="plan_deadline").value == deadline
@@ -187,7 +187,7 @@ def give_pages(app, count):
 
 
 def test_the_next_page_does_not_change_the_day_of_the_user(tabs, monkeypatch):
-    monkeypatch.setattr(model, "find_deadline", lambda **assignment: date(2027, 1, 13))
+    monkeypatch.setattr(model, "find_details", lambda **assignment: make_details(date(2027, 1, 13)))
     app = give_pages(open_app(), 1)
     app.date_input(key="plan_deadline").set_value(date(2027, 1, 20)).run()
     give_pages(app, 2)
@@ -195,18 +195,18 @@ def test_the_next_page_does_not_change_the_day_of_the_user(tabs, monkeypatch):
 
 
 def test_a_deadline_from_the_first_page_stays_if_the_ai_fails_at_the_second(tabs, monkeypatch):
-    def find_deadline(files, **assignment):
+    def find_details(files, **assignment):
         if len(files) == 2:
             raise model.AIError(model.NO_ANSWER, "This model is busy.")
-        return date(2027, 1, 13)
+        return make_details(date(2027, 1, 13))
 
-    monkeypatch.setattr(model, "find_deadline", find_deadline)
+    monkeypatch.setattr(model, "find_details", find_details)
     app = give_pages(give_pages(open_app(), 1), 2)
     assert app.date_input(key="plan_deadline").value == date(2027, 1, 13)
 
 
 def test_a_strange_deadline_far_away_is_not_filled_in(tabs, monkeypatch):
-    monkeypatch.setattr(model, "find_deadline", lambda **assignment: date(2029, 1, 13))
+    monkeypatch.setattr(model, "find_details", lambda **assignment: make_details(date(2029, 1, 13)))
     app = open_app()
     app.text_area(key="plan_text").input("1. Find the price.").run()
     assert app.date_input(key="plan_deadline").value is None
@@ -214,10 +214,10 @@ def test_a_strange_deadline_far_away_is_not_filled_in(tabs, monkeypatch):
 
 
 def test_without_a_deadline_in_the_assignment_the_user_chooses_it(tabs, monkeypatch):
-    def find_deadline(**assignment):
+    def find_details(**assignment):
         raise model.AIError(model.NO_ANSWER, "This model is busy.")
 
-    monkeypatch.setattr(model, "find_deadline", find_deadline)
+    monkeypatch.setattr(model, "find_details", find_details)
     app = open_app()
     app.text_area(key="plan_text").input("1. Find the price.").run()
     assert app.date_input(key="plan_deadline").value is None
@@ -246,7 +246,7 @@ def test_a_task_that_does_not_fit(tabs, monkeypatch):
 
 
 def test_a_deadline_in_the_past_can_not_be_chosen(tabs, monkeypatch):
-    monkeypatch.setattr(model, "find_deadline", lambda **assignment: date(2026, 12, 9))
+    monkeypatch.setattr(model, "find_details", lambda **assignment: make_details(date(2026, 12, 9)))
     app = open_app()
     app.text_area(key="plan_text").input("1. Find the price.").run()
     deadline = app.date_input(key="plan_deadline")
@@ -259,12 +259,30 @@ def test_a_deadline_in_the_past_can_not_be_chosen(tabs, monkeypatch):
     assert "that day is over" not in captions(app)
 
 
+# ---------- Homework from Moodle ----------
+
+HOMEWORK = {"homework": "https://moodle.example/mod/assign/view.php?id=3", "title": "Problem set 1",
+            "course": "Calculus 1 (Group 2)", "deadline": "2027-01-20"}  # in the link of our extension
+
+
+def see(monkeypatch, *details):
+    """From now on, the AI sees this in an assignment: its deadline, its course and its kind."""
+    asked = []
+
+    def find_details(**assignment):
+        asked.append(assignment)
+        return make_details(*details)
+
+    monkeypatch.setattr(model, "find_details", find_details)
+    return asked
+
+
 def test_our_chrome_extension_fills_in_the_deadline_from_moodle(tabs, monkeypatch):
-    monkeypatch.setattr(model, "find_deadline", lambda **assignment: date(2027, 1, 13))
-    app = open_app(deadline="2027-01-20")
+    see(monkeypatch, date(2027, 1, 13))
+    app = open_app(**HOMEWORK)
     assert app.date_input(key="plan_deadline").value == date(2027, 1, 20)
     assert "This date comes from Moodle" in captions(app)
-    assert "deadline" not in app.query_params  # so the next task does not get it too
+    assert not app.query_params  # so the next task does not get it too
 
     # The file can name another day, such as the one of last year. We trust Moodle
     give_pages(app, 1)
@@ -280,24 +298,134 @@ def test_our_chrome_extension_fills_in_the_deadline_from_moodle(tabs, monkeypatc
     assert "Moodle" not in captions(app)
 
 
-def test_the_deadline_from_moodle_waits_for_the_memory_of_the_browser(tabs, monkeypatch):
+def test_the_homework_from_moodle_waits_for_the_memory_of_the_browser(tabs, monkeypatch):
     monkeypatch.setattr(memory, "browser", lambda **options: SimpleNamespace(answer=None))
-    app = open_app(deadline="2027-01-20")
+    app = open_app(**HOMEWORK)
     assert app.date_input(key="plan_deadline").value is None
     assert app.query_params["deadline"] == "2027-01-20"  # so it is still there later
 
 
 def test_a_deadline_from_moodle_that_is_over(tabs):
-    app = open_app(deadline="2026-12-20")
+    app = open_app(**{**HOMEWORK, "deadline": "2026-12-20"})
     assert app.date_input(key="plan_deadline").value is None
     assert "Moodle says 20/12/2026, but that day is over" in captions(app)
 
 
 @pytest.mark.parametrize("deadline", ["soon", "", "2027-02-30"])
-def test_a_link_with_a_strange_deadline_still_opens_the_form(tabs, deadline):
-    app = open_app(deadline=deadline)
+def test_without_a_deadline_in_moodle_we_look_for_it_in_the_assignment(tabs, monkeypatch, deadline):
+    see(monkeypatch, date(2027, 1, 13))
+    app = open_app(**{**HOMEWORK, "deadline": deadline})
     assert app.date_input(key="plan_deadline").value is None
     assert not app.exception and "Moodle" not in captions(app)
+    give_pages(app, 1)
+    assert app.date_input(key="plan_deadline").value == date(2027, 1, 13)
+
+
+def test_the_course_and_the_kind_are_filled_in(tabs, monkeypatch):
+    asked = see(monkeypatch, None, "E52", "T2")
+    app = give_pages(open_app(), 1)
+    assert (app.selectbox(key="plan_course").value, app.pills(key="plan_type").value) == ("E52", "T2")
+    assert "We chose the course and the kind of task for you" in captions(app)
+    assert "Calculus I" in asked[0]["courses"].values() and "T5" in asked[0]["types"]
+    assert asked[0]["in_moodle"] == ""
+
+    # The user corrects one of them, and the next page does not change it back
+    app.pills(key="plan_type").select("T3").run()
+    assert "We chose the course" not in captions(app)
+    give_pages(app, 2)
+    assert (app.selectbox(key="plan_course").value, app.pills(key="plan_type").value) == ("E52", "T3")
+    assert not tabs["plans"].records  # only a homework from Moodle starts by itself
+
+
+def test_a_course_that_the_user_takes_now_is_chosen_with_its_button(tabs, monkeypatch, browser):
+    browser["courses"] = ["E2221", "E52"]
+    see(monkeypatch, None, "E52", "T2")
+    app = give_pages(open_app(), 1)
+    assert app.pills(key="plan_my_course").value == "E52"
+    see(monkeypatch, None, "E5706", "T2")  # the next page says that it is another course
+    give_pages(app, 2)
+    assert app.pills(key="plan_my_course").value == common.SEARCH
+    assert app.selectbox(key="plan_course").value == "E5706"
+
+
+def test_an_answer_that_is_not_in_our_lists_does_not_count(tabs, monkeypatch):
+    see(monkeypatch, None, "E0", "T9")
+    app = give_pages(open_app(), 1)
+    assert app.selectbox(key="plan_course").value is app.pills(key="plan_type").value is None
+    assert not app.exception and "We chose" not in captions(app)
+
+
+def test_a_homework_from_moodle_needs_only_the_free_hours(tabs, monkeypatch, browser):
+    asked = see(monkeypatch, None, "E52", "T2")
+    app = give_pages(open_app(**HOMEWORK), 1)
+    assert "its course is Calculus 1 (Group 2), and its title is Problem set 1" in asked[0]["in_moodle"]
+    assert "Enter a number of hours" in all_text(app)  # the only thing that is missing
+    app.number_input(key="plan_hours_per_day").set_value(1.5)
+    press_main_button(app)
+    assert app.title[0].value == "Start by Sunday, January 17"
+
+    # The next one starts by itself, because now we know the hours and the course
+    see(monkeypatch, None, "", "T3")
+    app = give_pages(open_app(**{**HOMEWORK, "homework": "https://moodle.example/4"}), 1)
+    assert app.title[0].value == "Start by Sunday, January 17"
+    plans = tabs["plans"].records
+    assert [(plan["course_id"], plan["type_id"], plan["hours_per_day"]) for plan in plans] == [
+        ("E52", "T2", 1.5), ("E52", "T3", 1.5)]
+
+
+def test_a_course_in_moodle_that_is_not_in_our_list_is_another_course(tabs, monkeypatch, browser):
+    browser["hours_per_day"] = 2
+    see(monkeypatch, None, "", "T2")
+    give_pages(open_app(**HOMEWORK), 1)
+    assert tabs["plans"].records[0]["course_id"] == config.OTHER_COURSE
+
+
+def test_a_corrected_course_counts_for_the_next_homework_there_too(tabs, monkeypatch, browser):
+    browser["hours_per_day"] = 2
+    see(monkeypatch, None, "E5706", "T2")
+    app = give_pages(open_app(**HOMEWORK), 1)
+    save_course(app, tabs, "T2", "E52")
+    give_pages(open_app(**HOMEWORK), 1)
+    assert [plan["course_id"] for plan in tabs["plans"].records] == ["E5706", "E52"]
+
+
+def test_the_browser_keeps_what_our_chrome_extension_needs(tabs, monkeypatch, browser):
+    browser["hours_per_day"] = 2
+    see(monkeypatch, None, "E52", "T2")
+    app = give_pages(open_app(**HOMEWORK), 1)
+    task = browser["tasks"][plan_code_of(tabs)]
+    assert task == {
+        "homework": HOMEWORK["homework"], "title": "Problem set 1", "course": "Calculus 1 (Group 2)",
+        "name": "🧮 Problem set, Calculus I", "deadline": "Wednesday, January 20",
+        "due": "2027-01-21T00:00:00+02:00"}  # the end of January 20
+    save_deadline(app, tabs, date(2027, 1, 18), time(14, 30))
+    assert browser["tasks"][plan_code_of(tabs)] == {
+        **task, "deadline": "Monday, January 18, 14:30", "due": "2027-01-18T14:30:00+02:00"}
+
+    # A task that is not from Moodle has no homework there
+    plan_a_task(press(app, "Plan another task"))
+    assert set(browser["tasks"][tabs["plans"].records[1]["plan_code"]]) == {"name", "deadline", "due"}
+
+
+@pytest.mark.parametrize("screen", ["my_calendar", "report"])
+def test_there_are_no_reminders_of_a_task_that_is_finished_on_another_phone(tabs, browser, screen):
+    plan_a_task(open_app())
+    assert list(browser["tasks"]) == [plan_code_of(tabs)]
+    model.save_report({"plan_code": plan_code_of(tabs), "actual_hours": 3, "on_time": True,
+                       "source": "web"})
+    open_app(screen)
+    assert browser["tasks"] == {}
+
+
+def test_if_the_ai_does_not_know_what_it_is_nothing_starts(tabs, monkeypatch, browser):
+    def find_details(**assignment):
+        raise model.AIError(model.NO_ANSWER, "This model is busy.")
+
+    browser["hours_per_day"] = 2
+    monkeypatch.setattr(model, "find_details", find_details)
+    app = give_pages(open_app(**HOMEWORK), 1)
+    assert "Choose a course" in all_text(app) and "Choose a task type" in all_text(app)
+    assert not tabs["plans"].records
 
 
 @pytest.mark.parametrize("answers, message", [
@@ -309,6 +437,18 @@ def test_a_wrong_answer_gets_a_message_and_is_not_saved(tabs, answers, message):
     assert message in all_text(app)
     assert app.number_input(key="plan_hours_per_day").value == 1.5
     assert tabs["plans"].rows == []
+
+
+def test_after_a_press_the_first_problem_comes_into_sight(tabs):
+    def scripts(app):
+        return [part.proto.body for part in app.get("html") if "scrollIntoView" in part.proto.body]
+
+    app = open_app()
+    assert not scripts(app)
+    press_main_button(app)
+    assert len(scripts(app)) == 1 and "st-key-problem" in scripts(app)[0]
+    app.run()
+    assert not scripts(app)  # so the page does not move while the user fills in the rest
 
 
 def test_if_saving_fails_the_answers_stay_on_the_screen(tabs, monkeypatch):
@@ -1278,7 +1418,7 @@ def plan_code_of(tabs):
 
 
 def things_to_change(app, tabs):
-    """The list with the deadline and the work times of the first task."""
+    """The list with the deadline, the course and the work times of the first task."""
     return app.selectbox(key=f"change_{plan_code_of(tabs)}")
 
 
@@ -1287,6 +1427,15 @@ def save_deadline(app, tabs, day, hour=None):
     things_to_change(app, tabs).select(change.DEADLINE).run()
     app.date_input(key=f"new_deadline_{plan_code_of(tabs)}").set_value(day)
     app.time_input(key=f"new_hour_{plan_code_of(tabs)}").set_value(hour)
+    return press(app, "Save")
+
+
+def save_course(app, tabs, type_id, course_id):
+    """Say what kind of task the first one really is, and for which course."""
+    things_to_change(app, tabs).select(change.COURSE).run()
+    kind, course = app.selectbox[-2:]
+    kind.select(type_id)
+    course.select(course_id)
     return press(app, "Save")
 
 
@@ -1329,6 +1478,34 @@ def test_the_user_can_change_the_deadline(tabs, screen):
     things_to_change(app, tabs).select(change.DEADLINE).run()
     assert app.date_input[-1].value == date(2027, 1, 20) and app.time_input[0].value == time(14, 30)
     assert tabs["plans"].records[0]["deadline"] == "2027-02-03"  # we only added a row
+
+
+@pytest.mark.parametrize("screen", ["plan", "my_calendar"])
+def test_the_user_can_correct_the_course_and_the_kind(tabs, screen):
+    app = plan_a_task(open_app())
+    app.switch_page(f"views/{screen}.py").run()
+    save_deadline(app, tabs, date(2027, 1, 20), time(14, 30))
+    times = all_times(app)
+    assert things_to_change(app, tabs).options[1] == "Kind and course: 🧮 Problem set, Calculus I"
+    save_course(app, tabs, "T3", "E5706")
+    assert app.toast[0].value == "The change is saved."
+    new = "✍️ Essay or report, Statistics: Fundamentals"
+    assert things_to_change(app, tabs).options[1] == f"Kind and course: {new}"
+    assert all_times(app) == times  # the rest of the task is the same
+
+    # The other screens and the next visit know it too
+    app.switch_page("views/report.py").run()
+    assert app.radio(key="report_code").options == [new]
+    assert things_to_change(open_app("my_calendar"), tabs).options[1] == f"Kind and course: {new}"
+    assert tabs["plans"].records[0]["type_id"] == "T2"  # we only added a row
+
+
+def test_if_a_correction_can_not_be_saved_the_task_stays_the_same(tabs, monkeypatch):
+    app = plan_a_task(open_app())
+    monkeypatch.setattr(tabs["changes"], "append_row", BrokenTab().append_row)
+    save_course(app, tabs, "T3", "E5706")
+    assert "We can't reach our data right now" in all_text(app)
+    assert things_to_change(app, tabs).options[1] == "Kind and course: 🧮 Problem set, Calculus I"
 
 
 def test_the_answer_about_another_task_stays_the_same(tabs):
@@ -1402,7 +1579,7 @@ def test_if_the_new_deadline_can_not_be_saved_the_task_stays_the_same(tabs, monk
 def test_a_new_deadline_from_another_phone_counts_here_too(tabs):
     app = plan_a_task(open_app()).switch_page("views/my_calendar.py").run()
     task = tabs["plans"].records[0]
-    model.change_deadline({**task, "deadline": "2027-01-06", "due_time": "12:00"})
+    model.change_plan({**task, "deadline": "2027-01-06", "due_time": "12:00"})
     app.run()
     assert all_times(app) == ["Monday, January 4, 17:00 to 19:00",
                               "Tuesday, January 5, 17:00 to 19:00",
@@ -1426,7 +1603,8 @@ def test_a_new_deadline_for_a_late_task_plans_all_the_work_again(tabs, monkeypat
     set_clock(monkeypatch, day=8)
     app.run()
     assert "The deadline has passed" in all_text(app) and not time_buttons(app)
-    assert things_to_change(app, tabs).options == ["Deadline: Thursday, January 7"]
+    assert things_to_change(app, tabs).options[0] == "Deadline: Thursday, January 7"
+    assert len(things_to_change(app, tabs).options) == 2  # no work time is left
     save_deadline(app, tabs, date(2027, 1, 20))
     assert "The deadline has passed" not in all_text(app)
     assert all_times(app)[0] == "Friday, January 8, 17:00 to 18:30" and len(time_buttons(app)) == 3
@@ -1447,7 +1625,7 @@ def test_the_user_can_move_one_work_time(tabs, screen):
     new = "Saturday, January 9, 10:00 to 11:30"
     assert all_times(app)[:3] == [
         "Monday, January 4, 17:00 to 18:30", "Wednesday, January 6, 17:00 to 18:00", new]
-    assert things_to_change(app, tabs).options[3] == new
+    assert things_to_change(app, tabs).options[4] == new
     assert free_times(app, tabs).value[0].hour == 10  # and it is still open
     assert new in all_times(open_app("my_calendar"))  # the next visit
 
@@ -1587,9 +1765,18 @@ def test_changing_a_task_in_hebrew_has_no_english_left(tabs):
     press(app, "שמירה")
     assert not english_words(app)
     names = things_to_change(app, tabs).options
-    assert names[0].endswith(", 14:00") and not any(re.search("[a-z]", name) for name in names)
+    assert names[0].endswith(", 14:00") and not any(re.search("[a-z]", name) for name in names[2:])
     open_work_time(app, tabs, 1)
     assert free_times(app, tabs) and not english_words(app)
+
+    things_to_change(app, tabs).select(change.COURSE).run()
+    kind, course = app.selectbox[-2:]
+    assert course.value is None  # the task has an English course, and this list only Hebrew ones
+    press(app, "שמירה")
+    assert tabs["changes"].records[-1]["due_time"] == "14:00" and not app.exception
+    course.select("H1")
+    press(app, "שמירה")
+    assert not english_words(app)
 
 
 # ---------- Insights ----------

@@ -19,7 +19,7 @@ from PIL import Image
 import config
 import controller
 import model
-from model import find_deadline, read_assignment  # the real ones, before conftest.py replaces them
+from model import find_details, read_assignment  # the real ones, before conftest.py replaces them
 from pretend_ai import make_question
 from pretend_sheet import BrokenTab, PretendSheet, PretendTab, use_tabs
 
@@ -149,9 +149,9 @@ def test_a_date_that_somebody_changed_by_hand_does_not_break_the_others(tabs):
     assert plans.iloc[1]["created_at"] == JAN_4
 
 
-def change_example_plan(code, day, due_time=""):
-    model.change_deadline({"plan_code": code, "deadline": date(2027, 1, day), "due_time": due_time,
-                           "start_by": date(2027, 1, day - 3)})
+def change_example_plan(code, day, due_time="", **others):
+    model.change_plan({"plan_code": code, "deadline": date(2027, 1, day), "due_time": due_time,
+                       "start_by": date(2027, 1, day - 3), **others})
 
 
 def test_the_last_deadline_counts_and_the_row_of_the_plan_stays_the_same(tabs):
@@ -166,6 +166,15 @@ def test_the_last_deadline_counts_and_the_row_of_the_plan_stays_the_same(tabs):
     assert list(plans["due_time"]) == ["14:00", ""]
     assert tabs["plans"].rows[0] == row
     assert tabs["changes"].records[0]["changed_at"][:10] == str(model.current_time().date())
+
+
+def test_the_last_course_and_the_last_kind_count_too(tabs):
+    code = save_example_plan()
+    change_example_plan(code, 20, course_id="E5706", type_id="T3")
+    change_example_plan(code, 15, course_id="E52", type_id="T3")
+    change_example_plan(code, 15)  # the first changes in our sheet have no course and no kind
+    plan = model.load_plans().iloc[0]
+    assert (plan["course_id"], plan["type_id"]) == ("E52", "T3")
 
 
 @pytest.mark.parametrize("deadline, due_time, start_by, day, hour", [
@@ -373,10 +382,21 @@ def test_a_broken_picture_gets_its_own_message(monkeypatch):
 
 
 @pytest.mark.parametrize("answer, deadline", [("2027-01-14", date(2027, 1, 14)), ("", None)])
-def test_the_ai_looks_for_the_deadline(monkeypatch, answer, deadline):
-    use_pretend_google(monkeypatch, lambda *args, **options: answer_with(
-        json.dumps({"deadline": answer})))
-    assert find_deadline(files=[], text="Submit by 14/1", today=date(2027, 1, 4)) == deadline
+def test_the_ai_looks_for_the_deadline_the_course_and_the_kind(monkeypatch, answer, deadline):
+    asked = []
+
+    def google(*args, **options):
+        asked.append(options["json"]["contents"][0]["parts"][0]["text"])
+        return answer_with(json.dumps({"deadline": answer, "course": "E52", "kind": "T2"}))
+
+    use_pretend_google(monkeypatch, google)
+    details = find_details(files=[], text="Submit by 14/1", today=date(2027, 1, 4),
+                           in_moodle="In Moodle, its course is Calculus 1.",
+                           courses={"E52": "Calculus I"}, types={"T2": "Problem set"})
+    assert details == {"deadline": deadline, "course_id": "E52", "type_id": "T2"}
+    assert asked[0].splitlines() == [
+        "Today is Monday, 2027-01-04.", "In Moodle, its course is Calculus 1.", "Our lists:",
+        "E52 Calculus I", "T2 Problem set"]
 
 
 @pytest.mark.parametrize("problem", [None, requests.Timeout, requests.ConnectionError])
