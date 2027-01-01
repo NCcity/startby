@@ -25,6 +25,7 @@ def save():
         "hours_per_day": state.plan_hours_per_day,
         "is_retro": False,
         "calendar_code": next(iter(common.my_calendars()), None),  # None starts a new calendar
+        "moodle": state.get("moodle"),  # the sheet has no column for it, so it stays in the browser
     }
     today = plan["created_at"].date()
     state.plan_problems = controller.validate_plan(
@@ -41,22 +42,32 @@ def save():
         plan["plan_code"] = model.new_plan_code()
         # Remember everything before saving. Then a second click finds the answer and saves nothing.
         state.plan_result = plan
-        if not common.my_calendars():
-            memory.remember("calendars", [plan["plan_code"]])
+        remember_for_next_time(plan)
         model.save_plan(plan)
     except (model.AIError, model.SheetError) as error:
         state.pop("plan_result", None)
         state.plan_error = error
 
 
+def remember_for_next_time(plan):
+    """What this phone or computer remembers, so the user doesn't have to tell us again."""
+    if not common.my_calendars():
+        memory.remember("calendars", [plan["plan_code"]])
+    if not times.is_connected():
+        memory.remember("hours_per_day", plan["hours_per_day"])
+    if "moodle" in state:
+        times.remember_course(state.moodle["course"], plan["course_id"])
+
+
 def start_again():
     del state.plan_result
+    state.pop("moodle", None)
     state.moodle_deadline = None
 
 
 def new_assignment():
-    """Runs when the user gives us a file or a text. Then we look for its deadline."""
-    state.look_for_deadline = True
+    """Runs when the user gives us a file or a text. Then we look at what it is."""
+    state.is_new = True
 
 
 def connect(link):
@@ -81,44 +92,84 @@ def disconnect():
         memory.remember("in_google", {})
 
 
-# ---------- The form ----------
+# ---------- What we fill in by ourselves ----------
 
-def deadline_from_moodle():
-    """Our Chrome extension puts the deadline of a homework in the link: ?deadline=2027-01-10.
+NOTHING = {"deadline": None, "course_id": None, "type_id": None}
 
-    We take it out of the link, so it is filled in only once, and the user can still change it. We
+
+def take_from_moodle():
+    """Our Chrome extension puts what Moodle says about a homework in the link: its address, its
+    title, its course and its deadline, such as ?deadline=2027-01-10.
+
+    We take it out of the link, so we fill it in only once, and the user can still change it. We
     wait for the memory of the browser, because that starts the screen again. Then the field would
     lose the day.
     """
-    if not state.memory_is_loaded or "deadline" not in st.query_params:
+    if not state.memory_is_loaded or "homework" not in st.query_params:
         return
+    state.moodle = {name: st.query_params.pop(name, "") for name in ["homework", "title", "course"]}
     try:
-        state.plan_deadline = date.fromisoformat(st.query_params.pop("deadline"))
+        deadline = date.fromisoformat(st.query_params.pop("deadline", ""))
     except ValueError:
-        return  # somebody changed the link, so the user chooses the day
-    state.moodle_deadline = state.plan_deadline
+        return  # Moodle has no deadline, so we look for it in the assignment
+    state.plan_deadline = state.moodle_deadline = deadline
 
 
-def fill_in_deadline():
-    """If the assignment is new and names its deadline, fill it in. A day of the user stays."""
+def fill_in_details():
+    """If the assignment is new, fill in its deadline, its course and its kind.
+
+    We can replace what we filled in before, such as from the first page. What the user chose stays.
+    """
     assignment = common.assignment_from_form("plan")
-    is_our_day = state.get("plan_deadline") in (None, state.get("found_deadline"))
-    if state.get("look_for_deadline") and is_our_day:
-        state.plan_deadline = state.found_deadline = find_deadline(assignment)
+    if state.get("is_new"):
+        before, now = state.get("found", NOTHING), find_details(assignment)
+        if state.get("plan_deadline") in (None, before["deadline"]):
+            state.plan_deadline = now["deadline"]
+        if common.chosen_course("plan") in (None, before["course_id"]):
+            common.fill_in_course(now["course_id"], "plan")
+        if state.get("plan_type") in (None, before["type_id"]):
+            state.plan_type = now["type_id"]
+        state.found = now
+        state.start_now = "moodle" in state
     if not any(assignment.values()):
-        state.found_deadline = None  # the form is empty, so there is nothing to say about a day
-    state.look_for_deadline = False
+        state.found = NOTHING  # the form is empty, so there is nothing to say about a day
+        state.start_now = False
+    state.is_new = False
 
 
-def find_deadline(assignment):
-    """The deadline that the assignment names. If there is none, the user chooses the day."""
+def find_details(assignment):
+    """What the AI sees in the assignment, and what we know about it from Moodle."""
     if not any(assignment.values()):
-        return None
+        return NOTHING
+    courses = common.course_names(common.courses_in_my_language())
+    types = common.type_names()
+    moodle = state.get("moodle", {})
+    in_moodle = ""
+    if moodle:
+        in_moodle = f"In Moodle, its course is {moodle['course']}, and its title is {moodle['title']}."
     try:
-        with st.spinner(say("Looking for the deadline in the assignment...")):
-            return model.find_deadline(**assignment, today=model.current_time().date())
+        with st.spinner(say("Looking at the assignment...")):
+            found = model.find_details(**assignment, today=model.current_time().date(),
+                                       in_moodle=in_moodle, courses=courses, types=types)
     except model.AIError:
-        return state.get("found_deadline")  # the one from before, such as from the first page
+        return state.get("found", NOTHING)  # what we found before, such as on the first page
+
+    known = times.moodle_courses().get(moodle.get("course"))
+    course = known if known in courses else found["course_id"]
+    if course not in courses:  # a course from Moodle that is not in our list is another course
+        course = config.OTHER_COURSE if moodle else None
+    return {"deadline": found["deadline"], "course_id": course,
+            "type_id": found["type_id"] if found["type_id"] in types else None}
+
+
+# ---------- The form ----------
+
+def ask_if_we_are_right():
+    """A note if the course and the kind of task are the ones that we filled in."""
+    is_our_course = common.chosen_course("plan") == state.found["course_id"]
+    is_our_type = state.plan_type == state.found["type_id"]
+    if is_our_course and is_our_type and state.plan_type is not None:
+        st.caption(say("We chose the course and the kind of task for you. Are they right?"))
 
 
 def ask_deadline(problems):
@@ -128,7 +179,7 @@ def ask_deadline(problems):
     st.date_input(say("When is the deadline?"), value=None, min_value=today,
                   max_value=today + timedelta(days=config.MAX_DEADLINE_DAYS),
                   format="DD/MM/YYYY", key="plan_deadline")
-    found, in_moodle = state.get("found_deadline"), state.get("moodle_deadline")
+    found, in_moodle = state.found["deadline"], state.get("moodle_deadline")
     if state.plan_deadline is not None and state.plan_deadline == in_moodle:
         st.caption(say("This date comes from Moodle. Is it right?"))
     elif found is not None and found == state.plan_deadline:
@@ -143,12 +194,14 @@ def ask_deadline(problems):
 
 
 def fill_in_free_hours():
-    """Fill in the free hours from the user's calendar, but never change their own number.
+    """Fill in the free hours: from the user's calendar, or the number from their last task.
 
-    The answer is a note for the user, or None if there is nothing to say.
+    We never change their own number. The answer is a note for the user, or None.
     """
-    is_our_number = state.get("plan_hours_per_day") in (None, state.get("filled_hours"))
-    if not times.is_connected() or not is_our_number:
+    if state.get("plan_hours_per_day") not in (None, state.get("filled_hours")):
+        return None
+    if not times.is_connected():
+        state.plan_hours_per_day = state.filled_hours = memory.recall("hours_per_day")
         return None
     if state.plan_deadline is None:
         return say("Choose the deadline, and we fill this in from your calendar.")
@@ -234,12 +287,15 @@ def show_form():
         st.write(say("Give us your assignment. We look at every question by itself, and work out "
                      "how long it takes an average student and when you have to start."))
         common.give_assignment(problems, "plan", on_change=new_assignment)
-        deadline_from_moodle()
-        fill_in_deadline()
+        take_from_moodle()
+        fill_in_details()
         common.choose_course(problems, "plan")
         common.choose_type(problems, "plan")
+        ask_if_we_are_right()
         ask_deadline(problems)
         ask_free_hours(problems)
+        if state.pop("start_now", False):
+            state.saving = "plan"  # the extension brought everything, so we press the button
         common.save_button("plan", "Find my start date", common.READING, save)
 
         if state.get("plan_error"):

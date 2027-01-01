@@ -146,7 +146,7 @@ def choose_course(problems, key):
     """The question about the course: a button for each of my courses, or a search in all of them."""
     question = say("Which course is the task for?")
     names = course_names(courses_in_my_language())
-    my_courses = [course for course in memory.recall("courses") or [] if course in names]
+    my_courses = my_courses_in(names)
 
     with st.container():  # one part of the page, so the list below stays open when it changes
         choice = SEARCH
@@ -165,6 +165,11 @@ def choose_course(problems, key):
         choose_my_courses(my_courses)
 
 
+def my_courses_in(names):
+    """My courses this semester, but only the ones in this list."""
+    return [course for course in memory.recall("courses") or [] if course in names]
+
+
 def choose_my_courses(my_courses):
     """The list of my courses. We remember every change at once."""
     of_degree = choose_degree("my_degree")["course_id"]
@@ -181,6 +186,15 @@ def remember_my_courses():
     names = course_names(courses_in_my_language())
     others = [course for course in memory.recall("courses") or [] if course not in names]
     memory.remember("courses", others + state.my_courses)
+
+
+def fill_in_course(course, key):
+    """Choose a course in the form, as if the user did it. None means no course."""
+    my_courses = my_courses_in(course_names(courses_in_my_language()))
+    if my_courses:
+        state[f"{key}_my_course"] = course if course in [None, *my_courses] else SEARCH
+    state[f"{key}_course"] = course
+    state.degree = None  # the list of one degree may not have this course
 
 
 def chosen_course(key):
@@ -234,13 +248,18 @@ def save_button(form, label, waiting, save):
             with st.spinner(say(waiting)):
                 save()
         state.saving = None
+        state.has_tried = True
         st.rerun()
+    if state.pop("has_tried", False):
+        with above:
+            scroll_to("[class*=st-key-problem]")  # the first thing that is missing
 
 
 def show_problem(problems, field):
-    """The message under a field, if there is a problem with it."""
+    """The message under a field, if there is a problem with it. The key is for save_button."""
     if field in problems:
-        st.markdown(f":red[{say(problems[field])}]")
+        with st.container(key=f"problem_{field}"):
+            st.markdown(f":red[{say(problems[field])}]")
 
 
 def show_error(error):
@@ -333,6 +352,9 @@ def show_hours(hours_by_name):
 
 
 def scroll_to(part):
-    """Scroll to a part of the page. On a phone, it would otherwise be out of sight."""
-    st.html(f"<script>document.querySelector('{part}').scrollIntoView({{block: 'center'}})</script>",
+    """Scroll to the first part of the page with this CSS selector, if there is one.
+
+    On a phone, it would otherwise be out of sight.
+    """
+    st.html(f"<script>document.querySelector('{part}')?.scrollIntoView({{block: 'center'}})</script>",
             unsafe_allow_javascript=True)

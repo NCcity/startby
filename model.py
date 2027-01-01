@@ -39,8 +39,9 @@ TABLES = {
               "is_retro", "own_hours", "source", "calendar_code"],
     "reports": ["report_id", "submitted_at", "plan_code", "actual_hours", "on_time", "source"],
     "deleted": ["plan_code", "deleted_at"],  # the plans that a user deleted
-    # The plans that got another deadline. due_time is its hour, such as 14:00, if we know it
-    "changes": ["plan_code", "changed_at", "deadline", "due_time", "start_by"],
+    # The plans that the user changed. due_time is the hour of the deadline, such as 14:00
+    "changes": ["plan_code", "changed_at", "deadline", "due_time", "start_by", "course_id",
+                "type_id"],
 }
 
 # The rows we write ourselves when a tab is new
@@ -196,7 +197,7 @@ def load_courses():
 
 
 def load_plans():
-    """All plans that nobody deleted, with the last deadline that the user chose.
+    """All plans that nobody deleted, with the last changes of the user.
 
     Skips rows with impossible hours, in case someone edited the sheet by hand.
     """
@@ -216,18 +217,21 @@ def load_plans():
 
 
 def with_changes(plans):
-    """The same plans, but if the user changed a deadline, the last change counts.
+    """The same plans, but if the user changed one, the last change counts.
 
-    The field due_time is the hour of the deadline, or an empty text if we don't know it.
+    The field due_time is the hour of the deadline, or an empty text if we don't know it. The
+    oldest changes have no course and no kind of task, because then they could not change.
     """
     changes = to_dates(read_table("changes"), ["deadline", "start_by"])
     hours = pd.to_datetime(changes["due_time"].astype(str), format="%H:%M", errors="coerce")
     changes["due_time"] = hours.dt.strftime("%H:%M").fillna("")
     changes = changes.dropna(subset=["deadline", "start_by"]).set_index("plan_code")
+    for field in ["course_id", "type_id"]:
+        changes[field] = changes[field].replace("", None)
 
     plans["due_time"] = ""
-    for field in ["deadline", "due_time", "start_by"]:
-        new = changes[field].to_dict()  # after many changes, a dictionary keeps the last one
+    for field in ["deadline", "due_time", "start_by", "course_id", "type_id"]:
+        new = changes[field].dropna().to_dict()  # after many changes, it keeps the last one
         plans[field] = [new.get(plan_code, old)
                         for plan_code, old in zip(plans["plan_code"], plans[field])]
     return plans
@@ -289,12 +293,15 @@ AI_ANSWER = {
     "required": ["questions"],
 }
 
-# The answer when we only ask for the deadline
-DEADLINE_ANSWER = {
+# The answer when we only ask what the assignment says about itself
+DETAILS_ANSWER = {
     "type": "object",
-    "properties": {"deadline": {
-        "type": "string", "description": "A day such as 2027-01-10, or an empty text"}},
-    "required": ["deadline"],
+    "properties": {
+        "deadline": {"type": "string", "description": "A day such as 2027-01-10, or an empty text"},
+        "course": {"type": "string", "description": "A code from the list, or an empty text"},
+        "kind": {"type": "string", "description": "A code from the list"},
+    },
+    "required": ["deadline", "course", "kind"],
 }
 
 
@@ -395,9 +402,10 @@ def read_questions(answer):
     return answer["questions"]
 
 
-def read_deadline(answer):
-    """The date in the AI's answer, or None if it found none."""
-    return date.fromisoformat(answer["deadline"]) if answer["deadline"] else None
+def read_details(answer):
+    """The AI's answer with our names for the fields. The deadline is a date, or None."""
+    deadline = date.fromisoformat(answer["deadline"]) if answer["deadline"] else None
+    return {"deadline": deadline, "course_id": answer["course"], "type_id": answer["kind"]}
 
 
 def read_assignment(files, text, about, language):
@@ -415,11 +423,16 @@ def read_assignment(files, text, about, language):
     return questions
 
 
-def find_deadline(files, text, today):
-    """The last day to submit the assignment, or None if the assignment does not name it."""
-    day = {"text": f"Today is {today:%A}, {today}."}
-    return ask_ai(config.DEADLINE_ROLE, "LOW", [day, *assignment_parts(files, text)],
-                  DEADLINE_ANSWER, read_deadline)
+def find_details(files, text, today, in_moodle, courses, types):
+    """What the assignment says about itself: its deadline, its course and its kind.
+
+    in_moodle is a sentence with what we know from Moodle, or an empty text. courses and types are
+    the lists to choose from: dictionaries with the name for each code.
+    """
+    lists = [f"{code} {name}" for code, name in [*courses.items(), *types.items()]]
+    about = "\n".join([f"Today is {today:%A}, {today}.", in_moodle, "Our lists:", *lists])
+    return ask_ai(config.DETAILS_ROLE, "LOW", [{"text": about}, *assignment_parts(files, text)],
+                  DETAILS_ANSWER, read_details)
 
 
 # ---------- The user's own calendar ----------
@@ -529,8 +542,8 @@ def save_plan(plan):
     append_row("plans", plan)
 
 
-def change_deadline(task):
-    """Save the new deadline of a task, and its new start_by. The row in plans stays as it was."""
+def change_plan(task):
+    """Save a task that the user changed. Its row in plans stays as it was."""
     append_row("changes", {**task, "changed_at": current_time()})
 
 

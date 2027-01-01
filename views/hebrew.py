@@ -91,7 +91,9 @@ TEXTS = {
     "Add them all to Apple Calendar": "הוספת כולם ללוח השנה של Apple",
 
     # Change a task
-    "Change the deadline or a work time": "שינוי מועד ההגשה או זמן עבודה",
+    "Change this task": "שינוי המטלה",
+    "Kind and course: {task}": "סוג וקורס: {task}",
+    "The change is saved.": "השינוי נשמר.",
     "What do you want to change?": "מה אתם רוצים לשנות?",
     "Choose from the list": "בחרו מהרשימה",
     "What is the new deadline?": "מה מועד ההגשה החדש?",
@@ -118,7 +120,9 @@ TEXTS = {
         "תנו לנו את המטלה. נבדוק כל שאלה בפני עצמה, ונחשב כמה זמן היא לוקחת לסטודנט ממוצע ומתי "
         "חייבים להתחיל.",
     "When is the deadline?": "מתי צריך להגיש?",
-    "Looking for the deadline in the assignment...": "מחפשים את מועד ההגשה במטלה...",
+    "Looking at the assignment...": "מסתכלים על המטלה...",
+    "We chose the course and the kind of task for you. Are they right?":
+        "בחרנו בשבילכם את הקורס ואת סוג המטלה. הם נכונים?",
     "We found this date in the assignment. Is it right?": "מצאנו את התאריך הזה במטלה. הוא נכון?",
     "The assignment says {date}, but that day is over. Choose another one.":
         "במטלה כתוב {date}, אבל היום הזה כבר עבר. בחרו תאריך אחר.",

@@ -1,24 +1,21 @@
 /* The same look as the app: see views/style.css. */
 
 body {
-    width: 300px;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
     margin: 0;
-    padding: 16px;
     background: #fff8ec;
     color: #2b1b4d;
     font: 15px/1.4 Rubik, system-ui, sans-serif;
 }
 
-h1 {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 12px;
-    font-size: 20px;
+#top > * {
+    margin: 12px 16px;
 }
 
-h1 img {
-    width: 36px;
+p:empty, #files:empty {
+    display: none;
 }
 
 label {
@@ -32,36 +29,29 @@ label {
     overflow-wrap: anywhere;
 }
 
-label:has(:disabled) {
-    opacity: 0.55;
-}
-
 input {
     accent-color: #7c3aed;
 }
 
-p {
-    margin: 0 0 12px;
-}
-
-p:empty {
-    display: none;
-}
-
 button {
-    width: 100%;
+    width: calc(100% - 32px);
     padding: 10px;
     border: 2px solid #2b1b4d;
     border-radius: 14px;
     box-shadow: 0 3px 0 #2b1b4d;
-    background: #7c3aed;
-    color: white;
+    background: white;
+    color: #2b1b4d;
     font: inherit;
     font-weight: 700;
     cursor: pointer;
 }
 
-button:disabled {
-    opacity: 0.55;
-    cursor: wait;
+#plan {
+    background: #7c3aed;
+    color: white;
+}
+
+iframe {
+    flex: 1;
+    border: 0;
 }
