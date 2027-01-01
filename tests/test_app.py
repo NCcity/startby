@@ -299,6 +299,22 @@ def test_our_chrome_extension_fills_in_the_deadline_from_moodle(tabs, monkeypatc
     assert "Moodle" not in captions(app)
 
 
+def test_the_words_of_the_teacher_count_too(tabs, monkeypatch):
+    asked = see(monkeypatch, None, "E52", "T2")
+    app = open_app(**HOMEWORK, text="Solve only questions 1 to 3.")
+    assert app.text_area(key="plan_text").value == "Solve only questions 1 to 3."
+    assert not asked  # we wait for the files, so we ask the AI only once
+    give_pages(app, 2)
+    assert [(len(one["files"]), one["text"]) for one in asked] == [(2, "Solve only questions 1 to 3.")]
+
+
+def test_we_say_what_we_chose_only_if_we_chose_it(tabs, monkeypatch):
+    see(monkeypatch, None, "E52", "T2")
+    assert "We chose the course and the kind" in captions(give_pages(open_app(), 1))
+    see(monkeypatch, None, "", "T2")  # the AI does not find the course in our list
+    assert "We chose" not in captions(give_pages(open_app(), 1))
+
+
 def test_the_homework_from_moodle_waits_for_the_memory_of_the_browser(tabs, monkeypatch):
     monkeypatch.setattr(memory, "browser", lambda **options: SimpleNamespace(answer=None))
     app = open_app(**HOMEWORK)
@@ -427,6 +443,17 @@ def test_a_corrected_course_counts_for_the_next_homework_there_too(tabs, monkeyp
     assert [plan["course_id"] for plan in tabs["plans"].records] == ["E5706", "E52"]
 
 
+def test_a_homework_without_its_course_teaches_us_nothing(tabs, monkeypatch, browser):
+    """If Moodle does not name the course, the next homework like this can be in another one."""
+    browser["hours_per_day"] = 2
+    see(monkeypatch, None, "E5706", "T2")
+    give_pages(open_app(**{**HOMEWORK, "course": ""}), 1)
+    assert len(tabs["plans"].records) == 1
+    see(monkeypatch, None, "E52", "T2")
+    give_pages(open_app(**{**HOMEWORK, "course": ""}), 1)
+    assert tabs["plans"].records[1]["course_id"] == "E52"
+
+
 def test_the_browser_keeps_what_our_chrome_extension_needs(tabs, monkeypatch, browser):
     browser["hours_per_day"] = 2
     see(monkeypatch, None, "E52", "T2")
@@ -489,6 +516,50 @@ def test_after_a_press_the_first_problem_comes_into_sight(tabs):
     assert len(scripts(app)) == 1 and "st-key-problem" in scripts(app)[0]
     app.run()
     assert not scripts(app)  # so the page does not move while the user fills in the rest
+
+
+def red_texts(app):
+    """The messages about what is missing or wrong."""
+    return [text.value for text in app.markdown if text.value.startswith(":red")]
+
+
+def test_a_message_goes_when_its_field_is_filled_in(tabs, monkeypatch):
+    app = press_main_button(open_app())
+    assert len(red_texts(app)) == 5
+    app.pills(key="plan_type").select("T2")
+    app.number_input(key="plan_hours_per_day").set_value(99).run()  # a day is not that long
+    assert len(red_texts(app)) == 4
+    assert ":green[✓]" in all_text(app)  # it takes the place, so the button does not move
+    app.number_input(key="plan_hours_per_day").set_value(2).run()
+    assert len(red_texts(app)) == 3
+
+    see(monkeypatch, date(2027, 1, 20), "E52", "T2")  # what we fill in counts too
+    assert red_texts(give_pages(app, 1)) == []
+
+
+@pytest.mark.parametrize("link, count", [({}, 2), ({"finished": "1"}, 6)])
+def test_the_messages_about_a_report_go_too(tabs, link, count):
+    plan_a_task(open_app())
+    app = open_app("report", **link)
+    press(app, "Save")
+    assert len(red_texts(app)) == count
+    app.number_input(key="report_actual").set_value(6).run()
+    app.pills(key="report_on_time").select(True).run()
+    assert len(red_texts(app)) == count - 2
+
+
+def test_nothing_is_left_of_the_last_press_when_the_user_comes_back(tabs, monkeypatch):
+    def leave_and_come_back(app):
+        return app.switch_page("views/insights.py").run().switch_page("views/plan.py").run()
+
+    app = press_main_button(open_app())
+    assert red_texts(app)
+    app = leave_and_come_back(app)
+    assert not red_texts(app)
+    let_the_ai_fail(monkeypatch)
+    plan_a_task(app)
+    assert "Your answers are still here" in all_text(app)
+    assert not leave_and_come_back(app).error  # the answers are not there any more
 
 
 def test_if_saving_fails_the_answers_stay_on_the_screen(tabs, monkeypatch):
@@ -630,6 +701,11 @@ def test_the_hebrew_screens_have_no_english_left(tabs, screen):
     assert not english_words(open_app(screen, lang="he"))
 
 
+def test_the_hebrew_line_about_the_files_has_the_right_size():
+    css = Path(common.__file__).with_name("hebrew.css").read_text(encoding="utf-8")
+    assert f"עד {config.MAX_FILE_SIZE} מגה-בייט לקובץ" in css
+
+
 def test_the_hebrew_page_about_our_extension_has_only_the_names_of_buttons_in_english(tabs):
     words = {"Developer", "mode", "Drop", "to", "install", "Load", "unpacked", "Unpacked", "for"}
     assert english_words(open_app("extension", lang="he")) == words
@@ -680,6 +756,11 @@ def test_my_courses_are_one_tap_away(tabs):
     app.number_input(key="plan_hours_per_day").set_value(2)
     press_main_button(app)
     assert tabs["plans"].records[0]["course_id"] == "E52"
+
+
+def test_nobody_can_choose_all_courses_at_once(tabs):
+    """Otherwise it is the first line of the list, and the key Enter chooses more than 70 courses."""
+    assert not open_app().multiselect(key="my_courses").proto.select_all
 
 
 def test_another_course_opens_the_search(tabs):
@@ -1881,6 +1962,8 @@ def test_five_reports_show_the_averages(tabs):
     app.segmented_control[0].select("By course").run()
     assert app.table[0].value.to_dict("records") == [
         {"By course": "Calculus I", "Estimated": 2.0, "Actual": 4.0}]
+    chart = json.loads(app.get("vega_lite_chart")[0].proto.spec)
+    assert chart["padding"] == {"right": 10}  # room for the last number below the bars
 
 
 def test_insights_shows_the_courses_in_the_users_language(tabs):

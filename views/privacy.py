@@ -16,7 +16,7 @@ TEXTS = {
         "We don't save it.",
     "If you use our Chrome extension":
         "When you press its button on the page of a homework in Moodle, it brings the homework to "
-        "StartBy: its files or its text, its title, its course and its deadline. It works with the "
+        "StartBy: its files, its text, its title, its course and its deadline. It works with the "
         "sign-in that you already have, and it doesn't see your password. Google's AI gets the title "
         "and the name of the course too, but we don't save them.\n\n"
         "For the reminders, it keeps a list of your open homework in your browser. If you press "

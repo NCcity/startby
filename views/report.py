@@ -18,15 +18,41 @@ PAST_TASK = "finished" in st.query_params
 
 # ---------- When the user presses Save ----------
 
-def save_my_task(report):
-    """Check and save a report about a task that the user planned."""
-    plans, reports = common.plans_and_reports()
-    report["plan_code"] = state.report_code
-    state.report_problems = controller.validate_report(
-        report, set(plans["plan_code"]), set(reports["plan_code"]))
-    if state.report_problems:
-        return
+def report_from_form():
+    """What the user entered about the time, with the field names of the reports table."""
+    return {
+        "plan_code": state.get("report_code"),
+        "actual_hours": state.get("report_actual"),
+        "on_time": state.get("report_on_time"),
+        "source": common.source(),
+    }
 
+
+def past_plan_from_form():
+    """What the user entered about a task without a plan, with the names of the plans table."""
+    return {
+        **common.task_from_form("report"),
+        "own_hours": state.get("report_own_hours"),
+        "is_retro": True,
+    }
+
+
+def check():
+    """What is missing or wrong in the form now: a message for each of these fields."""
+    if PAST_TASK:
+        return {
+            **controller.validate_plan(past_plan_from_form(), set(common.type_names()),
+                                       set(common.course_names())),
+            **controller.validate_report(report_from_form()),
+        }
+    plans, reports = common.plans_and_reports()
+    return controller.validate_report(report_from_form(), set(plans["plan_code"]),
+                                      set(reports["plan_code"]))
+
+
+def save_my_task(report):
+    """Save a report about a task that the user planned."""
+    plans, reports = common.plans_and_reports()
     plan = plans.set_index("plan_code").loc[report["plan_code"]]
     remember_result(plan["estimated_hours"], report["actual_hours"])
     model.save_report(report)
@@ -34,19 +60,8 @@ def save_my_task(report):
 
 
 def save_past_task(report):
-    """Check and save a task that was finished without a plan: first its plan, then its report."""
-    plan = {
-        **common.task_from_form("report"),
-        "own_hours": state.report_own_hours,
-        "is_retro": True,
-    }
-    state.report_problems = {
-        **controller.validate_plan(plan, set(common.type_names()), set(common.course_names())),
-        **controller.validate_report(report),
-    }
-    if state.report_problems:
-        return
-
+    """Save a task that was finished without a plan: first its plan, then its report."""
+    plan = past_plan_from_form()
     common.add_estimate(plan, "report")
     plan["expected_hours"] = controller.expected_hours(plan["estimated_hours"], plan["factor_used"])
     remember_result(plan["estimated_hours"], report["actual_hours"], plan["own_hours"])
@@ -64,22 +79,20 @@ def remember_result(estimated_hours, actual_hours, own_hours=None):
 
 
 def save():
-    """Runs when the user presses the button."""
-    state.report_error = None
-    report = {
-        "actual_hours": state.report_actual,
-        "on_time": state.report_on_time,
-        "source": common.source(),
-    }
+    """Runs when the user presses the button. Checks, and saves."""
+    state.error = None
     try:
+        state.problems = check()
+        if state.problems:
+            return
         if PAST_TASK:
-            save_past_task(report)
+            save_past_task(report_from_form())
         else:
-            save_my_task(report)
-        state.party = "report_result" in state
+            save_my_task(report_from_form())
+        state.party = True
     except (model.AIError, model.SheetError) as error:
         state.pop("report_result", None)
-        state.report_error = error
+        state.error = error
 
 
 def start_again():
@@ -124,37 +137,32 @@ def choose_task(tasks):
         state.report_code = tasks[0]["plan_code"] if len(tasks) == 1 else None
     st.radio(say("Which task did you finish?"), list(names), format_func=names.get,
              captions=deadlines, key="report_code")
-    common.show_problem(state.get("report_problems", {}), "plan_code")
+    common.show_problem(check, "plan_code")
 
 
 def show_past_task():
     """The form for a task that was finished without a plan in StartBy."""
-    problems = state.get("report_problems", {})
     with common.card("form"):
         st.write(say("Tell us about an assignment that you already finished. It takes a minute, and "
                      "it helps other students to start in time."))
-        common.give_assignment(problems, "report")
-        common.choose_course(problems, "report")
-        common.choose_type(problems, "report")
+        common.give_assignment(check, "report")
+        common.choose_course(check, "report")
+        common.choose_type(check, "report")
         common.ask_hours("Before you started, how many hours did you think it would take?",
                          key="report_own_hours")
-        common.show_problem(problems, "own_hours")
+        common.show_problem(check, "own_hours")
         ask_about_time("past", common.READING)
 
 
 def ask_about_time(form, waiting):
     """The end of both forms: how long it took, and the button. waiting is the text meanwhile."""
-    problems = state.get("report_problems", {})
     common.ask_hours("How many hours did it really take?", key="report_actual")
-    common.show_problem(problems, "actual_hours")
+    common.show_problem(check, "actual_hours")
     answers = {True: say("Yes"), False: say("No")}
     st.pills(say("Did you submit it on time?"), list(answers), format_func=answers.get,
              key="report_on_time", size="large")
-    common.show_problem(problems, "on_time")
+    common.show_problem(check, "on_time")
     common.save_button(form, "Save", waiting, save)
-
-    if state.get("report_error"):
-        common.show_error(state.report_error)
     st.caption(say("Reports are anonymous. We don't ask for names, emails or grades."))
 
 

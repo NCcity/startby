@@ -358,13 +358,13 @@ TEXTS = {
         "המוצרים שלה. אנחנו לא שומרים אותה.",
     "If you use our Chrome extension": "אם משתמשים בתוסף שלנו ל-Chrome",
     "When you press its button on the page of a homework in Moodle, it brings the homework to StartBy: "
-    "its files or its text, its title, its course and its deadline. It works with the sign-in that you "
+    "its files, its text, its title, its course and its deadline. It works with the sign-in that you "
     "already have, and it doesn't see your password. Google's AI gets the title and the name of the "
     "course too, but we don't save them.\n\n"
     "For the reminders, it keeps a list of your open homework in your browser. If you press **Remind "
     "me of homework in Moodle**, it also looks for new homework whenever you open a page of your "
     "Moodle. To delete the list, remove the extension.":
-        "כשלוחצים על הכפתור שלו בעמוד של מטלה ב-Moodle, הוא מביא את המטלה ל-StartBy: את הקבצים או "
+        "כשלוחצים על הכפתור שלו בעמוד של מטלה ב-Moodle, הוא מביא את המטלה ל-StartBy: את הקבצים, את "
         "הטקסט שלה, את הכותרת, את הקורס ואת מועד ההגשה. הוא משתמש בהתחברות שכבר יש לכם, ולא רואה את "
         "הסיסמה שלכם. הבינה המלאכותית של Google מקבלת גם את הכותרת ואת שם הקורס, אבל אנחנו לא שומרים "
         "אותם.\n\n"

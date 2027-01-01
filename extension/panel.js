@@ -4,6 +4,7 @@
 const STARTBY = "https://startby-app.streamlit.app/";
 const FILE_TYPES = ["pdf", "jpg", "jpeg", "png", "webp"];  // what StartBy can read, as in config.py
 const MAX_FILE_SIZE = 20;  // in megabytes, as in config.py
+const MAX_LETTERS = 500;  // so much of the teacher's text goes into the link
 
 const TEXTS = {
     en: {
@@ -11,8 +12,8 @@ const TEXTS = {
         noHomework: "Open the page of one homework in Moodle, and press our clock again. These are "
             + "your tasks:",
         isPlanned: "You already planned this homework. You find it here:",
-        choose: "There is no file on the page of this homework, but there are these in the same "
-            + "part of the course. Tick the homework, or nothing if it is not here:",
+        choose: "We are not sure which of these files is the homework. Tick it, or nothing if it "
+            + "is not here:",
         plan: "Plan it",
         noFiles: "There is no PDF and no picture on this page. Please add the homework yourself:",
         wrongType: "StartBy can only read PDFs and pictures. If you need this file, save it as a "
@@ -26,8 +27,8 @@ const TEXTS = {
         wait: "קוראים את המטלה ב-Moodle...",
         noHomework: "פתחו ב-Moodle את העמוד של מטלה אחת, ולחצו שוב על השעון שלנו. אלה המטלות שלכם:",
         isPlanned: "כבר תכננתם את המטלה הזאת. היא נמצאת כאן:",
-        choose: "אין קובץ בעמוד של המטלה, אבל יש את הקבצים האלה באותו חלק של הקורס. סמנו את "
-            + "המטלה, או השאירו ריק אם היא לא כאן:",
+        choose: "אנחנו לא בטוחים איזה מהקבצים האלה הוא המטלה. סמנו אותו, או השאירו ריק אם הוא "
+            + "לא כאן:",
         plan: "לתכנן",
         noFiles: "אין בעמוד הזה PDF או תמונה. הוסיפו את המטלה בעצמכם:",
         wrongType: "StartBy יודע לקרוא רק PDF ותמונות. אם צריך את הקובץ הזה, שמרו אותו כ-PDF "
@@ -42,21 +43,9 @@ const TEXTS = {
 const [message, filesPart, planButton, remindButton, startby] =
     ["message", "files", "plan", "remind", "startby"].map((id) => document.getElementById(id));
 let texts, language;
-let lastPress;  // the last one that we showed
 
 
-// ---------- What the user pressed ----------
-
-/** background.js writes down what the user pressed: our button on a page, or a reminder. */
-async function show(press) {
-    if (press.at === lastPress) return;
-    lastPress = press.at;
-    chrome.storage.session.remove("press");  // so it does not come again when the panel opens later
-
-    useLanguage((await chrome.storage.local.get("language")).language);
-    if (press.tabId) await showHomework(press.tabId);
-    else openStartBy(press.screen);
-}
+// ---------- StartBy ----------
 
 function useLanguage(code) {
     language = (code ?? navigator.language).startsWith("he") ? "he" : "en";
@@ -84,13 +73,9 @@ async function inPage(tabId, func, ...args) {
 
 async function showHomework(tabId) {
     tell(texts.wait);
-    filesPart.replaceChildren();
-    planButton.hidden = remindButton.hidden = true;
-    startby.removeAttribute("src");
-
     let page;
     try {
-        await isLoaded(tabId);
+        await isThere(tabId);
         await chrome.scripting.executeScript({ target: { tabId }, files: ["moodle.js"] });
         page = await inPage(tabId, () => readPage());
     } catch {
@@ -104,27 +89,30 @@ async function showHomework(tabId) {
     if (!homework) {
         tell(texts.noHomework);
         openStartBy("calendar");
+    } else if (homework.isFolder) {
+        chooseFiles(tabId, homework, homework.files);
     } else if (Object.values(tasks).some((task) => task.homework === homework.address)) {
         tell(texts.isPlanned);
         openStartBy("calendar");
     } else if (homework.nearby.length) {
-        chooseFiles(tabId, homework);
+        chooseFiles(tabId, homework, homework.nearby);
     } else {
         bringToStartBy(tabId, homework);
     }
 }
 
-/** Wait until the page is there. A click on a reminder has only just opened it. */
-async function isLoaded(tabId) {
-    while ((await chrome.tabs.get(tabId)).status !== "complete") {
+/** Wait until the page is there, because a click on a reminder has only just opened it. We don't
+ * wait for all its pictures: one of them may never come. */
+async function isThere(tabId) {
+    while ((await chrome.tabs.get(tabId)).pendingUrl) {
         await new Promise((done) => setTimeout(done, 200));
     }
 }
 
-/** We can't be sure which of the files next to the homework is the right one, so we ask. */
-function chooseFiles(tabId, homework) {
+/** We can't be sure which of these files is the homework, so we ask. */
+function chooseFiles(tabId, homework, files) {
     tell(texts.choose);
-    const boxes = homework.nearby.map(({ name, isLikely }) => {
+    const boxes = files.map(({ name, isLikely }) => {
         const box = Object.assign(document.createElement("input"), { type: "checkbox" });
         box.checked = isLikely;
         const label = document.createElement("label");
@@ -135,7 +123,9 @@ function chooseFiles(tabId, homework) {
     planButton.textContent = texts.plan;
     planButton.hidden = false;
     planButton.onclick = () => {
-        homework.files = homework.nearby.filter((file, number) => boxes[number].checked);
+        homework.files = files.filter((file, number) => boxes[number].checked);
+        // In a folder, every file can be another homework, so it has the name of its file
+        if (homework.isFolder && homework.files.length) homework.title = homework.files[0].name;
         filesPart.replaceChildren();
         planButton.hidden = true;
         bringToStartBy(tabId, homework);
@@ -156,12 +146,11 @@ async function bringToStartBy(tabId, homework) {
         else if (!file.content) problems.push(texts.tooBig + file.name);
         else files.push(file);
     }
-    const text = homework.files.length ? "" : homework.text;  // with a file, it says little
+    const text = homework.files.length ? "" : homework.text;  // then the text is the homework
     if (files.length || text) {
         await chrome.storage.local.set({ homework: { files, text, savedAt: Date.now() } });
-    } else {
-        await chrome.storage.local.remove("homework");  // maybe the last one is still there
-        if (!problems.length) problems.push(texts.noFiles);
+    } else if (!problems.length) {
+        problems.push(texts.noFiles);
     }
     tell(problems.join("\n"));
     openStartBy("", {
@@ -169,6 +158,8 @@ async function bringToStartBy(tabId, homework) {
         title: homework.title,
         course: homework.course,
         deadline: homework.deadline,
+        // Next to a file, the teacher can write something such as "solve only questions 1 to 3"
+        text: homework.files.length ? homework.text.slice(0, MAX_LETTERS) : "",
     });
 }
 
@@ -195,8 +186,18 @@ async function offerReminders(site) {
 }
 
 
-chrome.storage.session.onChanged.addListener(({ press }) => {
-    if (press?.newValue) show(press.newValue);
+// ---------- Start ----------
+
+// background.js writes down what the user pressed in each window: our button on a page, or a
+// reminder. After a new press we start again, so nothing is left of the homework before.
+const ourWindow = String((await chrome.windows.getCurrent()).id);
+chrome.storage.session.onChanged.addListener((changes) => {
+    if (changes[ourWindow]?.newValue) location.reload();
 });
-const { press } = await chrome.storage.session.get("press");
-show(press ?? { screen: "calendar", at: 0 });  // without a press, Chrome's own menu opened the panel
+const { [ourWindow]: press } = await chrome.storage.session.get(ourWindow);
+await chrome.storage.session.remove(ourWindow);  // so it does not come again when we open later
+await chrome.storage.local.remove("homework");  // maybe nobody took the last one
+
+useLanguage((await chrome.storage.local.get("language")).language);
+if (press?.tabId) showHomework(press.tabId);
+else openStartBy(press?.screen ?? "calendar");  // without a press, Chrome's own menu opened us

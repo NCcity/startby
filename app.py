@@ -106,6 +106,10 @@ for column, (name, page) in zip(st.columns(4, gap="xsmall", wrap=False), pages.i
 if state.test_mode:
     st.badge(say("Test mode"), color="gray")
 
+if current_page.url_path != state.get("screen"):  # the user has just come to this screen
+    state.screen = current_page.url_path
+    state.problems, state.error = {}, None  # they were about the last press on a button
+
 try:
     current_page.run()
 except KeyError as error:

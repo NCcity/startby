@@ -1,4 +1,5 @@
-// A pretend Chrome for the tests of our extension. It has only what background.js uses.
+// A pretend Chrome for the tests of our extension. It has only what background.js uses. What the
+// panel needs is in pretend_panel.js.
 
 const kept = { tasks: {}, open: [], handedIn: [], told: [] };  // what the extension remembers
 const shown = [];  // the notifications that the user sees
@@ -17,7 +18,11 @@ globalThis.chrome = {
     runtime: { onInstalled: event, onStartup: event },
     scripting: { executeScript: async () => [{ result: inMoodle }] },
     storage: {
-        local: { get: async () => ({ ...kept }), set: async (news) => Object.assign(kept, news) },
+        local: {
+            get: async () => ({ ...kept }),
+            set: async (news) => Object.assign(kept, news),
+            remove: async (name) => { delete kept[name]; },
+        },
     },
     tabs: { onUpdated: event },
 };

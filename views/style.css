@@ -209,6 +209,11 @@
     }
 }
 
+/* The line about the files that we take. On a small phone it needs two lines. */
+[data-testid="stFileUploaderDropzoneInstructions"] span {
+    white-space: normal;
+}
+
 /* ---------- The numbers and the plan code ---------- */
 
 .stMetric {

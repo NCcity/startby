@@ -68,3 +68,19 @@
         content: "📷 צילום או בחירת קובץ";
     }
 }
+
+/* The line about the files that we take, and what is there while the user drags a file */
+[data-testid="stFileUploaderDropzoneInstructions"] span,
+[data-testid="stFileUploaderDropzone"] > div:not([data-testid]) span {
+    font-size: 0;
+}
+
+[data-testid="stFileUploaderDropzoneInstructions"] span::after {
+    content: "עד 20 מגה-בייט לקובץ: PDF, JPG, PNG, WEBP";
+    font-size: 0.875rem;
+}
+
+[data-testid="stFileUploaderDropzone"] > div:not([data-testid]) span::after {
+    content: "גררו לכאן את הקבצים";
+    font-size: 0.875rem;
+}

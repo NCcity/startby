@@ -69,7 +69,7 @@ def show_chart(summary, choice, estimated, actual):
         tooltip=[alt.Tooltip("Name", title=say(choice)), alt.Tooltip("Hours", title=say("Hours")),
                  alt.Tooltip("Average", title=say("Average hours"), format=".1f"),
                  alt.Tooltip("report_count", title=say("Reports"))],
-    ).properties(height=alt.Step(20))
+    ).properties(height=alt.Step(20), padding={"right": 10})  # or the last number is cut off
     st.altair_chart(chart)
 
 

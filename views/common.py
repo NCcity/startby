@@ -142,7 +142,7 @@ def choose_degree(key):
     return courses if degree is None else courses[courses["degree"] == degree]
 
 
-def choose_course(problems, key):
+def choose_course(check, key):
     """The question about the course: a button for each of my courses, or a search in all of them."""
     question = say("Which course is the task for?")
     names = course_names(courses_in_my_language())
@@ -159,7 +159,7 @@ def choose_course(problems, key):
             names = course_names(choose_degree("degree"))
             st.selectbox(question, list(names), index=None, format_func=names.get,
                          key=f"{key}_course", placeholder=say("Search for the course"))
-        show_problem(problems, "course_id")
+        show_problem(check, "course_id")
 
     with st.expander(say("My courses this semester"), icon="⭐"):
         choose_my_courses(my_courses)
@@ -176,7 +176,7 @@ def choose_my_courses(my_courses):
     options = dict.fromkeys([*my_courses, *of_degree])  # has every course only once
     state.my_courses = my_courses
     st.multiselect(say("Which courses do you take now?"), list(options),
-                   format_func=course_names().get, key="my_courses",
+                   format_func=course_names().get, key="my_courses", select_all=False,
                    placeholder=say("Search for the course"), on_change=remember_my_courses)
     st.caption(say("This phone or computer remembers them. Then you choose a course with one tap."))
 
@@ -203,15 +203,15 @@ def chosen_course(key):
     return state.get(f"{key}_course") if choice == SEARCH else choice
 
 
-def choose_type(problems, key):
+def choose_type(check, key):
     """The question about the kind of task."""
     names = type_names()
     st.pills(say("What kind of task is it?"), list(names), format_func=names.get,
              key=f"{key}_type", size="large")
-    show_problem(problems, "type_id")
+    show_problem(check, "type_id")
 
 
-def give_assignment(problems, key, on_change="rerun"):
+def give_assignment(check, key, on_change="rerun"):
     """The place for the assignment: pictures, a PDF or its text.
 
     A phone offers its camera here, because we accept pictures. on_change can be a function that
@@ -222,7 +222,7 @@ def give_assignment(problems, key, on_change="rerun"):
                      max_upload_size=config.MAX_FILE_SIZE, on_change=on_change)
     st.text_area(say("Or paste its text here"), key=f"{key}_text", height=100,
                  max_chars=config.MAX_TEXT_LENGTH, on_change=on_change)
-    show_problem(problems, "assignment")
+    show_problem(check, "assignment")
     st.caption(say("Google's AI reads the assignment, and Google may use it to improve its "
                    "products, so keep names and faces out of the pictures. We don't save it."))
 
@@ -233,7 +233,8 @@ def ask_hours(question, key):
 
 
 def save_button(form, label, waiting, save):
-    """The main button of a form. It runs the function save, and then draws the screen again.
+    """The main button of a form. It runs the function save, and then draws the screen again. If the
+    sheet or the AI did not answer, a message below it says so.
 
     When a phone loses the connection, Streamlit stops in the middle. So we remember that we are
     saving this form, and go on when the phone is back. app.py forgets it if the user leaves.
@@ -253,13 +254,24 @@ def save_button(form, label, waiting, save):
     if state.pop("has_tried", False):
         with above:
             scroll_to("[class*=st-key-problem]")  # the first thing that is missing
+    if state.error:
+        show_error(state.error)
 
 
-def show_problem(problems, field):
-    """The message under a field, if there is a problem with it. The key is for save_button."""
-    if field in problems:
-        with st.container(key=f"problem_{field}"):
-            st.markdown(f":red[{say(problems[field])}]")
+def show_problem(check, field):
+    """The message under a field that was missing or wrong at the last press on the button.
+
+    check is the function that finds the problems in the form. When the user has solved this one, a
+    ✓ takes the place of the message. So the button does not move just when the user presses it.
+    """
+    if field not in state.problems:
+        return
+    if field in check():
+        with st.container(key=f"problem_{field}"):  # save_button looks for this name
+            st.markdown(f":red[{say(state.problems[field])}]")
+    else:
+        with st.container(key=f"solved_{field}"):
+            st.markdown(":green[✓]")
 
 
 def show_error(error):
@@ -274,8 +286,8 @@ def show_error(error):
 def assignment_from_form(key):
     """The files and the text that the user gave us."""
     # If the user was away for a long time, Streamlit has deleted the files. Then they have no name
-    files = [file for file in state[f"{key}_files"] if hasattr(file, "name")]
-    return {"files": files, "text": state[f"{key}_text"].strip()}
+    files = [file for file in state.get(f"{key}_files") or [] if hasattr(file, "name")]
+    return {"files": files, "text": (state.get(f"{key}_text") or "").strip()}
 
 
 def task_from_form(key):
@@ -283,7 +295,7 @@ def task_from_form(key):
     return {
         "created_at": model.current_time(),
         "course_id": chosen_course(key),
-        "type_id": state[f"{key}_type"],
+        "type_id": state.get(f"{key}_type"),
         "has_assignment": any(assignment_from_form(key).values()),
         "source": source(),
     }
