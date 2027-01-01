@@ -11,17 +11,23 @@ async function readPage() {
     };
 }
 
-/** What the homework on this page has for StartBy, or null if the page shows no homework. */
+/** What the homework on this page has for StartBy, or null if the page shows no homework.
+ *
+ * Moodle's list of open homework has the exact title, course and deadline. If the homework is not
+ * there, such as after handing it in, we take them from the page.
+ */
 async function readHomework() {
     if (!/\/mod\/\w+\/view\.php$/.test(location.pathname)) return null;
     const address = `${location.origin}${location.pathname}?id=${numberOf("cmid")}`;
-    const title = textOf(document.querySelector("h1"));
+    const list = await openHomework();
+    const { title, course, due } = list?.open.find((homework) => homework.address === address)
+        ?? { title: textOf(document.querySelector("h1")), course: findCourse(), due: findDeadline() };
     const files = findFiles();
     return {
         address,
         title,
-        course: findCourse(),
-        deadline: findDeadline(),
+        course,
+        deadline: due ? asDeadline(due) : "",
         text: textOf(document.querySelector("#intro")),
         files,
         nearby: files.length ? [] : await findFilesNearby(address, title),
@@ -52,16 +58,20 @@ function moodleSettings() {
     return settings ? JSON.parse(settings[1]) : null;
 }
 
-/** Ask Moodle the way its own pages do. The answer is null if it does not know this question, or
- * if the user is not signed in. */
+/** Ask Moodle the way its own pages do. The answer is null if it does not know this question, if
+ * the user is not signed in, or if this is another website. */
 async function askMoodle(question, values) {
-    const { wwwroot, sesskey } = moodleSettings();
-    const answer = await fetch(`${wwwroot}/lib/ajax/service.php?sesskey=${sesskey}`, {
-        method: "POST",
-        body: JSON.stringify([{ index: 0, methodname: question, args: values }]),
-    });
-    const [{ error, data }] = await answer.json();
-    return error ? null : data;
+    try {
+        const { wwwroot, sesskey } = moodleSettings();
+        const answer = await fetch(`${wwwroot}/lib/ajax/service.php?sesskey=${sesskey}`, {
+            method: "POST",
+            body: JSON.stringify([{ index: 0, methodname: question, args: values }]),
+        });
+        const [{ error, data }] = await answer.json();
+        return error ? null : data;
+    } catch {
+        return null;
+    }
 }
 
 /** All homework that the user still has to hand in, or null if we can't know it.
@@ -70,15 +80,15 @@ async function askMoodle(question, values) {
  * list is complete until the moment in the field until, because Moodle gives at most 50 at once.
  */
 async function openHomework() {
-    if (!moodleSettings()) return null;
     const most = 50;
     const answer = await askMoodle("core_calendar_get_action_events_by_timesort",
                                    { timesortfrom: Math.floor(Date.now() / 1000), limitnum: most });
     if (!answer) return null;
     const open = answer.events.map((event) => ({
         address: event.url,
-        name: `${plain(event.activityname ?? event.name)}, ${plain(event.course?.fullname ?? "")}`,
-        due: event.timesort * 1000,
+        title: plain(event.activityname ?? event.name),
+        course: plain(event.course?.fullname ?? ""),
+        due: lastMinute(event.timesort * 1000),
     }));
     return {
         root: moodleSettings().wwwroot,
@@ -180,7 +190,7 @@ function asText(file) {
 
 // ---------- The deadline ----------
 
-/** The deadline in Moodle's list of dates, such as 2027-01-20T23:59, or null.
+/** The deadline that the page shows, as a number like the ones of Date.now(), or null.
  *
  * Above every homework, Moodle writes when it opens and when it is due. We can't know the exact
  * words, because every university can choose its own. So we leave out the day when it opens, and
@@ -212,8 +222,16 @@ function readDate(text) {
     if (/AM|לפנה/.test(text) && hour === 12) hour = 0;
     if (/PM|אחה/.test(text) && hour < 12) hour += 12;
 
-    // Midnight is the end of the day before, so we call it 23:59 to make this clear
-    const isMidnight = hour === 0 && time[2] === "00";
-    const minutes = isMidnight ? -1 : Number(time[2]);
-    return new Date(Date.UTC(year[0], month, day[0], hour, minutes)).toISOString().slice(0, 16);
+    return lastMinute(new Date(year[0], month, day[0], hour, time[2]).getTime());
+}
+
+/** Midnight is the end of the day before, so we call it 23:59 to make this clear. */
+function lastMinute(due) {
+    const isMidnight = new Date(due).getHours() === 0 && new Date(due).getMinutes() === 0;
+    return isMidnight ? due - 60 * 1000 : due;
+}
+
+/** The way StartBy wants a deadline: 2027-01-20T23:59. In Sweden, people write dates like this. */
+function asDeadline(due) {
+    return new Date(due).toLocaleString("sv").slice(0, 16).replace(" ", "T");
 }
